@@ -421,11 +421,12 @@ private fun PadEditor(
         )
 
         // Answers sit level with their line, in the right-hand column. Positions come from the layout,
-        // so wrapped lines stay aligned; a stale layout (text changed, not yet laid out) is skipped.
+        // so wrapped lines stay aligned. The layout can lag one edit behind, so offsets past its end are skipped.
         val lay = layout
-        if (lay != null && lay.layoutInput.text.text == value.text) {
+        if (lay != null) {
             sides.forEach { (line, answer) ->
                 val offset = starts.getOrNull(line) ?: return@forEach
+                if (offset > lay.layoutInput.text.length) return@forEach
                 val top = lay.getLineTop(lay.getLineForOffset(offset))
                 Text(
                     answer,
