@@ -160,14 +160,13 @@ class Engine(
      */
     fun highlight(document: String): List<SyntaxSpan> {
         val lines = document.split('\n')
-        val kinds = evaluateLines(lines).map { it.kind }
         val spans = ArrayList<SyntaxSpan>()
         val defined = HashSet<String>()
         var base = 0
-        for ((i, raw) in lines.withIndex()) {
-            // A line with a trailing "=" ("Auto = 85 + 60 =") evaluates as a result, not an assignment,
-            // but its name is still a definition, so anything that is not an error gets the name colour.
-            highlightLine(raw, base, kinds[i] != LineKind.ERROR, defined, spans)
+        for (raw in lines) {
+            // Colour by line shape: "Auto = 85 + 60 =" has a name before "=" even though its trailing
+            // "=" stops it evaluating as an assignment.
+            highlightLine(raw, base, true, defined, spans)
             base += raw.length + 1
         }
         return spans.sortedBy { it.start }
