@@ -74,12 +74,13 @@ Screenshot tests write PNGs to `app/build/screenshots/`.
 
 ## Releases
 
-Pushing a `v*` tag runs the engine tests, builds the APK and publishes it as a GitHub
-release ([`.github/workflows/release.yml`](.github/workflows/release.yml)). The tag sets the
-app's version name, and tags with a `-` are marked as pre-releases:
+Publishing a release on GitHub (Releases → Draft a new release, with a new `v*` tag) or
+pushing a `v*` tag runs the engine tests, builds the APK and attaches it to the release
+([`.github/workflows/release.yml`](.github/workflows/release.yml)). The tag sets the app's
+version name; a pushed tag with a `-` becomes a pre-release:
 
 ```bash
-git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1
+git tag v0.0-beta.2 && git push origin v0.0-beta.2
 ```
 
 To sign every build with the same key (so each beta installs over the last), add these
