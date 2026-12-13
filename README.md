@@ -68,6 +68,20 @@ properties). Without them, the release build is signed with the debug key.
 
 Screenshot tests write PNGs to `app/build/screenshots/`.
 
+## Releases
+
+Pushing a `v*` tag runs the engine tests, builds the APK and publishes it as a GitHub
+release ([`.github/workflows/release.yml`](.github/workflows/release.yml)). The tag sets the
+app's version name, and tags with a `-` are marked as pre-releases:
+
+```bash
+git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1
+```
+
+To sign every build with the same key (so each beta installs over the last), add these
+repository secrets: `KEYSTORE_BASE64` (`base64 -w0 release.jks`), `KEYSTORE_PASSWORD`,
+`KEY_ALIAS` and `KEY_PASSWORD`. Without them, each build gets a throwaway debug key.
+
 ## Credits
 
 - Behaviour inspired by Numi (closed source). The engine is an independent implementation.
