@@ -6,12 +6,13 @@ on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload the APK
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
