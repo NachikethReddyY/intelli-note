@@ -1,17 +1,18 @@
-# Publish a release on GitHub (or push a tag like v0.0-beta.2) → tests run, the APK is built and
-# attached to that release. A pushed tag with a "-" (beta, rc…) becomes a pre-release.
+# Every push to main publishes a new release: tests run, the APK is built and attached, and the
+# installed app picks it up through its update check. A pushed tag such as v0.0-beta.4 still
+# publishes that exact version (a "-" makes it a pre-release).
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
-  release:
-    types: [published]
+  workflow_dispatch:
 
-# A release made on github.com creates its tag too, which can start a second run: keep one.
+# Releases go out one at a time, in order; a running release is never cancelled part-way.
 concurrency:
   group: release-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -19,7 +20,7 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the release and upload the APK
+      contents: write # create the tag and release, and upload the APK
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -27,8 +28,23 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Optional: a stable signing key, so each beta installs over the last one.
-      # Without these secrets the APK is signed with a throwaway debug key.
+      # Version: a tag names its own release. A push to main gets 0.1.<run number>, which always
+      # sorts above the older beta tags and rises with every run, so the app sees it as newer.
+      - name: Version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+            version="${tag#v}"
+          else
+            version="0.1.${GITHUB_RUN_NUMBER}"
+            tag="v${version}"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      # Optional: a stable signing key, so each build installs over the last one.
+      # Without these secrets the APK is signed with a throwaway debug key, and an update
+      # from a different build will not install over the one already on the phone.
       - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -44,19 +60,19 @@ jobs:
           INTELLINOTE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           ./gradlew :engine:test :app:assembleRelease \
-            -PversionName="${GITHUB_REF_NAME#v}" -PversionCode="${GITHUB_RUN_NUMBER}"
-          cp app/build/outputs/apk/release/app-release.apk "IntelliNote-${GITHUB_REF_NAME}.apk"
+            -PversionName="$VERSION" -PversionCode="${GITHUB_RUN_NUMBER}"
+          cp app/build/outputs/apk/release/app-release.apk "IntelliNote-${TAG}.apk"
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apk="IntelliNote-${GITHUB_REF_NAME}.apk"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            # Created on github.com: keep its title and notes, just attach the APK.
-            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          apk="IntelliNote-${TAG}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # A release that already exists (made by hand): keep its notes, just attach the APK.
+            gh release upload "$TAG" "$apk" --clobber
           else
-            flags="--generate-notes"
-            [[ "$GITHUB_REF_NAME" == *-* ]] && flags="$flags --prerelease"
-            gh release create "$GITHUB_REF_NAME" "$apk" --title "Intelli Note ${GITHUB_REF_NAME#v}" $flags
+            flags="--generate-notes --target $GITHUB_SHA"
+            [[ "$VERSION" == *-* ]] && flags="$flags --prerelease"
+            gh release create "$TAG" "$apk" --title "Intelli Note $VERSION" $flags
           fi

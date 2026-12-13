@@ -3,7 +3,8 @@ package com.intellinote.engine
 internal sealed class Token {
     data class Num(val value: Double, val text: String) : Token()
     data class Word(val text: String) : Token() {
-        val lower: String = text.lowercase()
+        // Names match regardless of case or underscores: "grand_total", "Grand Total", "GRAND TOTAL".
+        val lower: String = text.lowercase().replace('_', ' ')
     }
     data class Sym(val s: String) : Token()
 }

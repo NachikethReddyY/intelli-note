@@ -68,6 +68,18 @@ class SectionsTest {
         assertEquals("3", engine.answers(doc)[6])
     }
 
+    @Test fun grandTotalIgnoresCaseAndUnderscores() {
+        val doc = "## A\nCab = 1\n\n## B\nSweets = 2\n\ngrand_total ="
+        assertEquals("3", engine.answers(doc)[6])
+        assertEquals("3", engine.answers(doc.replace("grand_total =", "GRAND TOTAL ="))[6])
+        assertEquals("3", engine.answers(doc.replace("grand_total =", "Grand_Total ="))[6])
+    }
+
+    @Test fun variableNamesIgnoreCaseAndUnderscores() {
+        val results = engine.evaluate("Sweets = 80 + 80\nr_total = total\nR Total * 2")
+        assertEquals("320", results.last().display)
+    }
+
     @Test fun assignedTotalStoresValue() {
         val results = engine.evaluate("Sweets = 80 + 80\nr_total = total")
         assertEquals("160", results.last().display)
