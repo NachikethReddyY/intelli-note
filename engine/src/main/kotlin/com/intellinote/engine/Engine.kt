@@ -61,22 +61,83 @@ class Engine(
 
         val out = ArrayList<Suggestion>()
         if (before.trimEnd().endsWith("=")) {
-            val pad = if (before.endsWith(" ")) "" else " "
-            for (name in listOf("grand total", "total", "prev")) {
-                val preview = valueOf(name, ctx)?.let { formatter.format(it) } ?: continue
-                out += Suggestion(pad + name, c, preview)
-            }
+            // The answer for a line ending in "=" is offered in place, as the inline preview is.
+            answers(document)[document.substring(0, lineStart).count { it == '\n' }]?.let { out += Suggestion(it, c) }
             return out
         }
 
         // The phrase being typed, e.g. "gr" or "Grand To", up to the cursor.
         val word = before.takeLastWhile { it.isLetter() || it == ' ' }.trimStart()
         if (word.isEmpty()) return out
-        val names = LinkedHashSet<String>().apply { addAll(ctx.labels.values); addAll(listOf("grand total", "total", "prev")) }
-        for (name in names) {
-            if (name.length <= word.length || !name.startsWith(word, ignoreCase = true)) continue
+        // Units and keywords only help inside a calculation, i.e. after a number on the line.
+        val mathLine = before.dropLast(word.length).any { it.isDigit() }
+        val names = LinkedHashSet<String>().apply {
+            addAll(ctx.labels.values)
+            addAll(listOf("grand total", "total", "prev"))
+            if (mathLine) {
+                addAll(listOf("in", "to"))
+                addAll(registry.units.flatMap { it.names }.filter { ' ' !in it })
+            }
+        }
+        for (name in rankMatches(word, names)) {
             val preview = valueOf(name.lowercase(), ctx)?.let { formatter.format(it) }
             out += Suggestion(name, c - word.length, preview)
+        }
+        return out
+    }
+
+    /**
+     * Names that match what was typed: prefixes first, then near misses (one letter off, such as
+     * "totl" for "total"), shortest first. Returns at most six.
+     */
+    private fun rankMatches(word: String, names: Collection<String>): List<String> {
+        val w = word.lowercase()
+        return names
+            .filter { it.length > 1 && !it.equals(word, ignoreCase = true) }
+            .mapNotNull { n ->
+                val l = n.lowercase()
+                when {
+                    l.startsWith(w) -> 0 to n
+                    w.length >= 3 && editDistance(w, l.take(w.length)) <= 1 -> 1 to n
+                    else -> null
+                }
+            }
+            .sortedWith(compareBy({ it.first }, { it.second.length }))
+            .map { it.second }
+            .take(6)
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            for (j in 1..b.length) {
+                cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            }
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
+    /**
+     * The answer shown after a trailing "=" on each line, keyed by line index: `2+2=` → 4,
+     * `Grand Total =` → the grand total. A line ending in "=" still counts for later lines
+     * as its left side would.
+     */
+    fun answers(document: String): Map<Int, String> {
+        val ctx = DocContext()
+        val out = HashMap<Int, String>()
+        for ((i, raw) in document.split('\n').withIndex()) {
+            val t = raw.trimEnd()
+            if (t.endsWith("=") && !t.startsWith("#") && !t.startsWith("//")) {
+                val lhs = t.dropLast(1).trimEnd()
+                val r = if (lhs.isEmpty()) LineResult.Text else evaluateLine(lhs, ctx)
+                if (r.kind == LineKind.RESULT || r.kind == LineKind.ASSIGNMENT) r.display?.let { out[i] = it }
+                applyToContext(r, ctx)
+            } else {
+                applyToContext(evaluateLine(raw, ctx), ctx)
+            }
         }
         return out
     }

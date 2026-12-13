@@ -31,12 +31,23 @@ class SectionsTest {
         assertEquals(listOf("5", "10"), results.map { it.display })
     }
 
-    @Test fun suggestsGrandTotalAfterEquals() {
+    @Test fun answerAfterTrailingEquals() {
+        assertEquals("4", engine.answers("2+2=")[0])
+        assertEquals("394", engine.answers("Cab = 85 + 60 + 249 =")[0])
+        assertEquals(null, engine.answers("2+2=4")[0])
+    }
+
+    @Test fun grandTotalAnswerAfterEquals() {
         val doc = "Cab = 5\n\n## X\nSweets = 10\n\n# P\nGrand Total = "
+        assertEquals("15", engine.answers(doc)[6])
         val s = engine.suggest(doc, doc.length)
-        assertEquals("grand total", s.first().text)
-        assertEquals("15", s.first().preview)
-        assertEquals(doc.length, s.first().replaceStart)
+        assertEquals("15", s.single().text)
+        assertEquals(doc.length, s.single().replaceStart)
+    }
+
+    @Test fun typoStillFindsTotal() {
+        val doc = "Coffee = 4\ntotl"
+        assertEquals("total", engine.suggest(doc, doc.length).first().text)
     }
 
     @Test fun completesPartlyTypedName() {

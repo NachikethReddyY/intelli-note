@@ -106,6 +106,14 @@ fun Modifier.glass(shape: Shape = CircleShape, elevation: Dp = 10.dp): Modifier 
         .border(if (c.dark) 0.6.dp else 0.8.dp, rim(c), shape)
 }
 
+/** Backdrop blur only (no rim or shadow): a frosted strip behind bars such as the editor's title. */
+@Composable
+fun Modifier.glassBlur(): Modifier {
+    val c = IntelliNoteTheme.colors
+    val state = LocalGlassState.current ?: return this
+    return this.hazeChild(state, style = glassStyle(c))
+}
+
 /** Glass surface with arbitrary content. */
 @Composable
 fun GlassSurface(
