@@ -55,7 +55,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -210,6 +212,7 @@ fun EditorScreen(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val barHeight = statusTop + 60.dp
     val titleScrolledUp by remember { derivedStateOf { titleBottomPx < with(density) { barHeight.toPx() } } }
+    val barTitleAlpha by animateFloatAsState(if (titleScrolledUp) 1f else 0f, label = "barTitleAlpha")
 
     ProvideGlass {
         Box(Modifier.fillMaxSize().background(colors.background)) {
@@ -296,15 +299,14 @@ fun EditorScreen(
                 GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack)
                 // Once the big title scrolls under the bar, its name takes the bar's centre.
                 Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                    AnimatedVisibility(visible = titleScrolledUp, enter = fadeIn(), exit = fadeOut()) {
-                        Text(
-                            state.title.ifEmpty { UNTITLED },
-                            style = IosType.headline,
-                            color = colors.label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        state.title.ifEmpty { UNTITLED },
+                        style = IosType.headline,
+                        color = colors.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.graphicsLayer { alpha = barTitleAlpha },
+                    )
                 }
                 if (imeVisible) {
                     GlassPrimaryButton(Icons.Rounded.Check, "Done", onClick = { focusManager.clearFocus() }, size = 44.dp)
