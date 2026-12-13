@@ -21,6 +21,14 @@ class AppVersionTest {
         assertEquals(0, AppVersion.compare("1.0.0+build.5", "1.0.0"))
     }
 
+    @Test fun dotOrDashBeforePreRelease() {
+        assertEquals(0, AppVersion.compare("0.0.beta.1", "v0.0-beta.1"))
+        assertTrue(AppVersion.isNewer("0.0.beta.2", "0.0.beta.1"))
+        assertTrue(AppVersion.isNewer("v0.0-beta.2", "0.0.beta.1"))
+        assertTrue(AppVersion.isNewer("0.0", "0.0.beta.9"))
+        assertTrue(AppVersion.isNewer("0.0.beta.10", "0.0.beta.9"))
+    }
+
     @Test fun isNewer() {
         assertTrue(AppVersion.isNewer("0.0-beta.2", "0.0-beta.1"))
         assertTrue(AppVersion.isNewer("1.0.0", "1.0.0-beta.9"))

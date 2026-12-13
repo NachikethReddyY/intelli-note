@@ -1,7 +1,7 @@
 package com.intellinote.app.update
 
 /**
- * Semantic-version ordering for release tags such as `v0.0-beta.1`, `0.1.0-beta.2` or `1.0.0`.
+ * Semantic-version ordering for release tags such as `v0.0-beta.1`, `0.0.beta.2` or `1.0.0`.
  * Missing numeric parts count as 0, and a pre-release sorts before its release (beta < final).
  */
 object AppVersion : Comparator<String> {
@@ -23,12 +23,15 @@ object AppVersion : Comparator<String> {
 
     fun isNewer(candidate: String, installed: String): Boolean = compare(candidate, installed) > 0
 
+    /**
+     * Leading numeric parts are the version; everything from the first non-numeric part on is the
+     * pre-release, so `0.0-beta.1`, `0.0.beta.1` and `v0.0-beta-1` all read as 0.0 + [beta, 1].
+     */
     private fun split(version: String): Pair<List<Int>, List<String>> {
-        val clean = version.trim().removePrefix("v").removePrefix("V").substringBefore('+')
-        val core = clean.substringBefore('-')
-        val pre = if ('-' in clean) clean.substringAfter('-') else ""
-        return core.split('.').map { it.toIntOrNull() ?: 0 } to
-            pre.split('.').filter { it.isNotEmpty() }
+        val parts = version.trim().removePrefix("v").removePrefix("V").substringBefore('+')
+            .split('.', '-', '_').filter { it.isNotEmpty() }
+        val core = parts.takeWhile { p -> p.all(Char::isDigit) }
+        return core.map { it.toIntOrNull() ?: 0 } to parts.drop(core.size)
     }
 
     private fun comparePre(a: List<String>, b: List<String>): Int {
