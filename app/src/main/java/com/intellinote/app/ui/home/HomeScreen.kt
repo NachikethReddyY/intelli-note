@@ -24,6 +24,10 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -86,10 +90,8 @@ import com.intellinote.app.ui.components.Hairline
 import com.intellinote.app.ui.components.Ios
 import com.intellinote.app.ui.components.IosEmptyState
 import com.intellinote.app.ui.components.IosInsetGroup
-import com.intellinote.app.ui.components.IosLargeTitle
 import com.intellinote.app.ui.components.IosMenu
 import com.intellinote.app.ui.components.IosMenuItem
-import com.intellinote.app.ui.components.IosProminentHeader
 import com.intellinote.app.ui.components.IosSectionHeader
 import com.intellinote.app.ui.components.ProvideGlass
 import com.intellinote.app.ui.components.ScrollEdgeFade
@@ -102,14 +104,12 @@ import com.intellinote.app.ui.theme.IosType
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
 private const val DAY_MS = 86_400_000L
 
-private class NoteSection(val key: String, val title: String, val pads: List<Pad>)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -129,7 +129,10 @@ fun HomeScreen(
     val now = System.currentTimeMillis()
     val today = localDay(now)
     val is24h = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
-    val sections = remember(pads, today) { buildSections(pads, now) }
+    // One list, most recently edited first; pinned notes stay on top (also by date).
+    val notes = remember(pads) {
+        pads.sortedWith(compareByDescending<Pad> { it.pinned }.thenByDescending { it.updatedAt })
+    }
 
     val focusManager = LocalFocusManager.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -188,15 +191,7 @@ fun HomeScreen(
                         bottom = navBottom + 96.dp,
                     ),
                 ) {
-                    item(key = "title") { IosLargeTitle("Notes", eyebrow = "Intelli Note") }
-                    item(key = "count") {
-                        Text(
-                            countLabel(total).uppercase(),
-                            style = com.intellinote.app.ui.theme.Typo.eyebrow,
-                            color = colors.secondaryLabel,
-                            modifier = Modifier.padding(start = Ios.Margin, bottom = 4.dp),
-                        )
-                    }
+                    item(key = "title") { TitleRow(total) }
 
                     if (searching) {
                         if (pads.isNotEmpty()) {
@@ -216,17 +211,14 @@ fun HomeScreen(
                             }
                         }
                     } else {
-                        sections.forEach { section ->
-                            item(key = "header-${section.key}") {
-                                IosProminentHeader(section.title)
-                            }
-                            item(key = "group-${section.key}") {
+                        if (notes.isNotEmpty()) {
+                            item(key = "notes") {
                                 NoteGroup(
-                                    pads = section.pads,
+                                    pads = notes,
                                     query = query,
                                     today = today,
                                     is24h = is24h,
-                                    modifier = Modifier.animateItem(),
+                                    modifier = Modifier.padding(top = 12.dp).animateItem(),
                                     onOpen = { onOpenPad(it.id) },
                                     onTogglePin = viewModel::togglePin,
                                     onDuplicate = viewModel::duplicate,
@@ -267,7 +259,7 @@ fun HomeScreen(
                     .height(56.dp),
             ) {
                 Text(
-                    "Notes",
+                    "IntelliNote",
                     style = IosType.headline,
                     color = colors.label,
                     modifier = Modifier.align(Alignment.Center).alpha(inlineTitleAlpha),
@@ -447,13 +439,25 @@ private fun NoteRow(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 val hasTitle = pad.title.isNotEmpty()
-                Text(
-                    text = if (hasTitle) highlight(pad.title, query, colors.tint) else AnnotatedString("New Note"),
-                    style = IosType.headline,
-                    color = colors.label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (hasTitle) highlight(pad.title, query, colors.tint) else AnnotatedString("New Note"),
+                        style = IosType.headline,
+                        color = colors.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (pad.pinned) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = "Pinned",
+                            tint = colors.orange,
+                            modifier = Modifier.size(15.dp).rotate(45f),
+                        )
+                    }
+                }
                 val detail = buildAnnotatedString {
                     // timestamps are numbers → mono
                     withStyle(SpanStyle(fontFamily = com.intellinote.app.ui.theme.GeistMono, fontSize = 14.sp, fontFeatureSettings = "tnum")) {
@@ -530,40 +534,10 @@ private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
 // ---------------------------------------------------------------------------------------------
 // Grouping and formatting
 
-private fun buildSections(pads: List<Pad>, now: Long): List<NoteSection> {
-    val sections = mutableListOf<NoteSection>()
-    val pinned = pads.filter { it.pinned }
-    if (pinned.isNotEmpty()) sections += NoteSection("pinned", "Pinned", pinned)
-    pads.filterNot { it.pinned }
-        .groupBy { sectionTitle(it.updatedAt, now) }
-        .forEach { (title, group) -> sections += NoteSection("date-$title", title, group) }
-    return sections
-}
 
 /** Epoch day in the device's local time zone. */
 private fun localDay(millis: Long): Long =
     Math.floorDiv(millis + TimeZone.getDefault().getOffset(millis), DAY_MS)
-
-private fun sectionTitle(updatedAt: Long, now: Long): String {
-    val days = localDay(now) - localDay(updatedAt)
-    return when {
-        days <= 0 -> "Today"
-        days == 1L -> "Yesterday"
-        days <= 7 -> "Previous 7 Days"
-        days <= 30 -> "Previous 30 Days"
-        else -> monthTitle(updatedAt, now)
-    }
-}
-
-private fun monthTitle(updatedAt: Long, now: Long): String {
-    val locale = Locale.getDefault()
-    val month = SimpleDateFormat("LLLL", locale)
-        .format(Date(updatedAt))
-        .replaceFirstChar { it.titlecase(locale) }
-    val year = Calendar.getInstance().apply { timeInMillis = updatedAt }.get(Calendar.YEAR)
-    val thisYear = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.YEAR)
-    return if (year == thisYear) month else "$month $year"
-}
 
 /** Row date as in iOS Notes: time today, "Yesterday", weekday within a week, else a short date. */
 private fun rowDate(updatedAt: Long, today: Long, is24h: Boolean): String {
@@ -578,4 +552,27 @@ private fun rowDate(updatedAt: Long, today: Long, is24h: Boolean): String {
     }
 }
 
-private fun countLabel(total: Int): String = if (total == 1) "1 Note" else "$total Notes"
+
+/** Large title "IntelliNote" with the note count set on the same baseline, at the trailing edge. */
+@Composable
+private fun TitleRow(total: Int) {
+    val colors = IntelliNoteTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = Ios.Margin, end = Ios.Margin + 4.dp, top = 2.dp, bottom = 4.dp),
+    ) {
+        Text(
+            "IntelliNote",
+            style = IosType.largeTitle,
+            color = colors.label,
+            modifier = Modifier.weight(1f).alignByBaseline(),
+        )
+        Text(
+            total.toString(),
+            style = com.intellinote.app.ui.theme.Typo.display.copy(fontSize = 30.sp),
+            color = colors.secondaryLabel,
+            modifier = Modifier.alignByBaseline().semantics { contentDescription = if (total == 1) "1 note" else "$total notes" },
+        )
+    }
+}

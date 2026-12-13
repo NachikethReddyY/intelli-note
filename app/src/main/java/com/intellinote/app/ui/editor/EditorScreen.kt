@@ -478,7 +478,7 @@ private class NoteHighlighter(private val colors: ExtendedColors) : VisualTransf
                     trimmed.startsWith("#") -> {
                         val hashes = trimmed.takeWhile { it == '#' }.length
                         val size = if (hashes == 1) 26.sp else 21.sp
-                        addStyle(SpanStyle(fontFamily = GeistSerif, fontWeight = FontWeight.Normal, fontSize = size, letterSpacing = (-0.4).sp, color = colors.label), start, end)
+                        addStyle(SpanStyle(fontFamily = GeistSerif, fontWeight = FontWeight.Bold, fontSize = size, letterSpacing = (-0.3).sp, color = colors.label), start, end)
                         addStyle(SpanStyle(color = colors.tertiaryLabel), start + lead, start + lead + hashes)
                     }
                     trimmed.startsWith("//") -> addStyle(SpanStyle(color = colors.secondaryLabel), start, end)

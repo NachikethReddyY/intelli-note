@@ -42,11 +42,12 @@ private fun ios(size: Float, lineHeight: Float, weight: FontWeight, tracking: Fl
 
 /** Apple's Dynamic Type scale at the default (Large) size. */
 object IosType {
-    // Titles are set in Geist Serif (regular — it has a single weight), headings everywhere else.
-    val largeTitle = ios(38f, 44f, FontWeight.Normal, -0.8f, GeistSerif)
-    val title1 = ios(30f, 36f, FontWeight.Normal, -0.6f, GeistSerif)
-    val title2 = ios(24f, 30f, FontWeight.Normal, -0.4f, GeistSerif)
-    val title3 = ios(22f, 27f, FontWeight.Normal, -0.3f, GeistSerif)
+    // Titles are set in Geist Serif, bold. Geist Serif ships a single weight, so the bold is
+    // synthesised by the platform (FontSynthesis.Weight) — at title sizes it holds up well.
+    val largeTitle = ios(36f, 43f, FontWeight.Bold, -0.6f, GeistSerif)
+    val title1 = ios(30f, 36f, FontWeight.Bold, -0.5f, GeistSerif)
+    val title2 = ios(24f, 30f, FontWeight.Bold, -0.3f, GeistSerif)
+    val title3 = ios(21f, 26f, FontWeight.Bold, -0.2f, GeistSerif)
     val headline = ios(17f, 22f, FontWeight.SemiBold, -0.25f)
     val body = ios(17f, 22f, FontWeight.Normal, -0.25f)
     val callout = ios(16f, 21f, FontWeight.Normal, -0.2f)
