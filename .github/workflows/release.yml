@@ -72,7 +72,7 @@ jobs:
             # A release that already exists (made by hand): keep its notes, just attach the APK.
             gh release upload "$TAG" "$apk" --clobber
           else
-            flags="--generate-notes --target $GITHUB_SHA"
-            [[ "$VERSION" == *-* ]] && flags="$flags --prerelease"
-            gh release create "$TAG" "$apk" --title "Intelli Note $VERSION" $flags
+            # Every release is a pre-release while the app is in beta.
+            gh release create "$TAG" "$apk" --title "Intelli Note $VERSION" \
+              --generate-notes --target "$GITHUB_SHA" --prerelease
           fi
