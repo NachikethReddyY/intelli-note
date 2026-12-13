@@ -47,6 +47,121 @@ class Engine(
     /** Evaluate one standalone expression (no document context). */
     fun evaluateExpression(expr: String): LineResult = evaluateLine(expr, DocContext())
 
+    /**
+     * Classifies the text of [document] for syntax colouring. Follows the evaluator's rules, so a
+     * word counts as a variable only after an earlier line has assigned it. Spans are sorted by
+     * position and never overlap.
+     */
+    fun highlight(document: String): List<SyntaxSpan> {
+        val lines = document.split('\n')
+        val kinds = evaluateLines(lines).map { it.kind }
+        val spans = ArrayList<SyntaxSpan>()
+        val defined = HashSet<String>()
+        var base = 0
+        for ((i, raw) in lines.withIndex()) {
+            highlightLine(raw, base, kinds[i] == LineKind.ASSIGNMENT, defined, spans)
+            base += raw.length + 1
+        }
+        return spans.sortedBy { it.start }
+    }
+
+    private fun highlightLine(raw: String, base: Int, assigned: Boolean, defined: MutableSet<String>, out: MutableList<SyntaxSpan>) {
+        val lead = raw.indexOfFirst { !it.isWhitespace() }
+        if (lead < 0) return
+        val content = raw.substring(lead, raw.indexOfLast { !it.isWhitespace() } + 1)
+        val at = base + lead
+        if (content.startsWith("#")) { out += SyntaxSpan(at, at + content.length, SyntaxRole.HEADER); return }
+        if (content.startsWith("//")) { out += SyntaxSpan(at, at + content.length, SyntaxRole.COMMENT); return }
+
+        // Trailing comment, then "Label:" — mirrors evaluateLine.
+        var segEnd = content.length
+        val slash = content.indexOf("//")
+        if (slash > 0) {
+            out += SyntaxSpan(at + slash, at + content.length, SyntaxRole.COMMENT)
+            segEnd = content.substring(0, slash).trimEnd().length
+        }
+        var segStart = 0
+        val colon = content.indexOf(':')
+        if (colon in 1 until segEnd) {
+            val label = content.substring(0, colon)
+            if (label.any { it.isLetter() } && !label.contains('=')) {
+                out += SyntaxSpan(at, at + colon + 1, SyntaxRole.LABEL)
+                segStart = colon + 1
+                while (segStart < segEnd && content[segStart].isWhitespace()) segStart++
+            }
+        }
+
+        val spanned = try {
+            Lexer.tokenizeSpans(content.substring(segStart, segEnd))
+        } catch (_: Exception) {
+            return
+        }
+        val toks = spanned.map { it.token }
+        val origin = at + segStart
+        val assignName = if (assigned && toks.size >= 3 && toks[0] is Token.Word && toks[1] == Token.Sym("=")) {
+            (toks[0] as Token.Word).lower
+        } else null
+
+        var k = 0
+        while (k < toks.size) {
+            val s = origin + spanned[k].start
+            val e = origin + spanned[k].end
+            var step = 1
+            when (val tok = toks[k]) {
+                is Token.Num -> out += SyntaxSpan(s, e, SyntaxRole.NUMBER)
+                is Token.Sym -> out += SyntaxSpan(s, e, SyntaxRole.OPERATOR)
+                is Token.Word -> {
+                    val w = tok.lower
+                    val role: SyntaxRole? = when {
+                        k == 0 && assignName != null -> SyntaxRole.DEFINITION
+                        w in TOTAL_WORDS -> SyntaxRole.TOTAL
+                        w in defined -> SyntaxRole.VARIABLE
+                        w == "x" -> SyntaxRole.OPERATOR // "3 x 4" → multiplication
+                        w in KEYWORD_WORDS -> SyntaxRole.KEYWORD
+                        w in CONSTANTS -> SyntaxRole.CONSTANT
+                        FUNCTIONS.containsKey(w) -> SyntaxRole.FUNCTION
+                        else -> null
+                    }
+                    if (role != null) {
+                        out += SyntaxSpan(s, e, role)
+                    } else {
+                        // Longest unit name starting here, possibly several words ("square feet").
+                        step = unitWordCount(toks, k)
+                        if (step > 0) {
+                            out += SyntaxSpan(s, origin + spanned[k + step - 1].end, SyntaxRole.UNIT)
+                        } else {
+                            step = 1
+                        }
+                    }
+                }
+            }
+            k += step
+        }
+        if (assignName != null) defined += assignName
+    }
+
+    /** Number of tokens, from [start], that form the longest unit name; 0 if none. Mirrors matchUnit. */
+    private fun unitWordCount(toks: List<Token>, start: Int): Int {
+        val maxTokens = registry.maxWords * 2 + 1
+        var best = 0
+        val sb = StringBuilder()
+        var i = 0
+        while (i < maxTokens && start + i < toks.size) {
+            when (val tok = toks[start + i]) {
+                is Token.Word -> {
+                    if (i == 0 && tok.lower in NON_UNIT_WORDS) return 0
+                    if (sb.isNotEmpty() && !sb.endsWith("/")) sb.append(' ')
+                    sb.append(tok.text)
+                }
+                is Token.Sym -> if (tok.s == "/" && sb.isNotEmpty()) sb.append('/') else break
+                else -> break
+            }
+            i++
+            if (!sb.endsWith("/") && registry.lookup(sb.toString()) != null) best = i
+        }
+        return best
+    }
+
     // ------------------------------------------------------------------------------------------
 
     private class DocContext {
@@ -690,6 +805,14 @@ class Engine(
 
         private val RESERVED = CONSTANTS + NON_UNIT_WORDS + CONVERSION_WORDS +
             setOf("hex", "binary", "octal", "sci", "scientific", "decimal", "percent")
+
+        private val TOTAL_WORDS = setOf("sum", "total", "avg", "average", "mean")
+
+        /** Words that shape a calculation rather than name a value, for syntax colouring. */
+        private val KEYWORD_WORDS = NON_UNIT_WORDS + CONVERSION_WORDS + SCALE_WORDS.keys + SCALES.keys +
+            setOf("plus", "minus", "times", "mul", "add", "subtract", "with", "without", "multiplied", "divided",
+                "divide", "by", "over", "per", "mod", "xor", "percent", "percentage", "hex", "hexadecimal",
+                "binary", "bin", "octal", "oct", "decimal", "dec", "sci", "scientific", "exponential")
 
         private val TRIG = setOf("sin", "cos", "tan")
 

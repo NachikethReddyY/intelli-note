@@ -114,14 +114,17 @@ import com.intellinote.app.ui.components.IosTextButton
 import com.intellinote.app.ui.theme.EditorTextStyle
 import com.intellinote.app.ui.theme.GeistMono
 import com.intellinote.app.ui.theme.GeistSerif
-import com.intellinote.app.ui.theme.ResultTextStyle
+import com.intellinote.app.ui.theme.ResultPixelStyle
 import com.intellinote.app.ui.theme.Typo
 import com.intellinote.app.ui.theme.ExtendedColors
 import com.intellinote.app.ui.theme.IntelliNoteTheme
 import com.intellinote.app.ui.theme.IosType
 import com.intellinote.app.ui.theme.NoteFonts
+import com.intellinote.engine.Engine
 import com.intellinote.engine.LineKind
 import com.intellinote.engine.LineResult
+import com.intellinote.engine.SyntaxRole
+import com.intellinote.engine.SyntaxSpan
 import kotlinx.coroutines.launch
 import java.util.Date
 
@@ -147,7 +150,7 @@ fun EditorScreen(
     val family = NoteFonts.resolve(settings.noteFont, settings.noteFontStyle).family
     val bodyStyle = remember(family) { EditorTextStyle.copy(fontFamily = family) }
     // Results are calculations → always Geist Mono, on the body's line metrics.
-    val resultStyle = ResultTextStyle
+    val resultStyle = ResultPixelStyle
 
     var field by remember { mutableStateOf(TextFieldValue("")) }
     var initialized by remember { mutableStateOf(false) }
@@ -293,7 +296,7 @@ private fun PadEditor(
     val density = LocalDensity.current
     // Results get about a third of the width; text wraps before them so nothing overlaps.
     val resultWidth = with(density) { (widthPx * 0.42f).toDp() }.coerceIn(110.dp, 280.dp)
-    val highlighter = remember(colors) { NoteHighlighter(colors) }
+    val highlighter = remember(colors) { NoteHighlighter(colors, Engine()) }
 
     Box(
         Modifier
@@ -362,17 +365,19 @@ private fun PadEditor(
 private fun ResultCell(text: String, muted: Boolean, style: TextStyle, colors: ExtendedColors, onClick: () -> Unit, modifier: Modifier) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    // Totals sit on a tinted capsule so they stand out from the text they answer.
+    val accent = if (muted) colors.syntax.variable else colors.tint
     Box(modifier, contentAlignment = Alignment.CenterEnd) {
         Text(
             text = text,
             style = style,
-            color = if (muted) colors.secondaryLabel else colors.tint,
+            color = accent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.End,
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (pressed) colors.fill else androidx.compose.ui.graphics.Color.Transparent)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(if (pressed) colors.fill else accent.copy(alpha = if (colors.dark) 0.18f else 0.12f))
                 .clickable(source, indication = null, onClick = onClick)
                 .padding(horizontal = 8.dp),
         )
@@ -460,38 +465,43 @@ private fun insert(field: TextFieldValue, snippet: String): TextFieldValue {
 }
 
 /**
- * Notes-style styling without changing offsets: `# headings` become large and bold with a
- * faint marker, comments and labels recede into the secondary label colour.
+ * Code-style syntax colouring of the note, without changing offsets. Spans come from the engine,
+ * so a word is only coloured as a variable once an earlier line has defined it. `# headings`
+ * become large and bold with a faint marker; comments and labels recede.
  */
-private class NoteHighlighter(private val colors: ExtendedColors) : VisualTransformation {
+private class NoteHighlighter(private val colors: ExtendedColors, private val engine: Engine) : VisualTransformation {
+    private var cachedText: String? = null
+    private var cachedSpans: List<SyntaxSpan> = emptyList()
+
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
+        if (raw != cachedText) {
+            cachedSpans = try { engine.highlight(raw) } catch (_: Exception) { emptyList() }
+            cachedText = raw
+        }
+        val syntax = colors.syntax
         val styled = buildAnnotatedString {
             append(raw)
-            var start = 0
-            while (start <= raw.length) {
-                val end = raw.indexOf('\n', start).let { if (it < 0) raw.length else it }
-                val line = raw.substring(start, end)
-                val lead = line.length - line.trimStart().length
-                val trimmed = line.trimStart()
-                when {
-                    trimmed.startsWith("#") -> {
-                        val hashes = trimmed.takeWhile { it == '#' }.length
+            for (span in cachedSpans) {
+                if (span.end > raw.length) continue
+                when (span.role) {
+                    SyntaxRole.HEADER -> {
+                        val hashes = raw.substring(span.start, span.end).takeWhile { it == '#' }.length
                         val size = if (hashes == 1) 26.sp else 21.sp
-                        addStyle(SpanStyle(fontFamily = GeistSerif, fontWeight = FontWeight.Bold, fontSize = size, letterSpacing = (-0.3).sp, color = colors.label), start, end)
-                        addStyle(SpanStyle(color = colors.tertiaryLabel), start + lead, start + lead + hashes)
+                        addStyle(SpanStyle(fontFamily = GeistSerif, fontWeight = FontWeight.Bold, fontSize = size, letterSpacing = (-0.3).sp, color = colors.label), span.start, span.end)
+                        addStyle(SpanStyle(color = colors.tertiaryLabel), span.start, span.start + hashes)
                     }
-                    trimmed.startsWith("//") -> addStyle(SpanStyle(color = colors.secondaryLabel), start, end)
-                    else -> {
-                        val slash = line.indexOf("//")
-                        if (slash > 0) addStyle(SpanStyle(color = colors.secondaryLabel), start + slash, end)
-                        val colon = line.indexOf(':')
-                        if (colon > 0 && line.substring(0, colon).any { it.isLetter() }) {
-                            addStyle(SpanStyle(color = colors.secondaryLabel), start, start + colon + 1)
-                        }
-                    }
+                    SyntaxRole.COMMENT, SyntaxRole.LABEL -> addStyle(SpanStyle(color = colors.secondaryLabel), span.start, span.end)
+                    SyntaxRole.NUMBER -> addStyle(SpanStyle(color = syntax.number), span.start, span.end)
+                    SyntaxRole.OPERATOR -> addStyle(SpanStyle(color = syntax.operator), span.start, span.end)
+                    SyntaxRole.VARIABLE -> addStyle(SpanStyle(color = syntax.variable), span.start, span.end)
+                    SyntaxRole.DEFINITION -> addStyle(SpanStyle(color = syntax.variable, fontWeight = FontWeight.Bold), span.start, span.end)
+                    SyntaxRole.UNIT -> addStyle(SpanStyle(color = syntax.unit), span.start, span.end)
+                    SyntaxRole.FUNCTION -> addStyle(SpanStyle(color = syntax.function), span.start, span.end)
+                    SyntaxRole.KEYWORD -> addStyle(SpanStyle(color = syntax.keyword), span.start, span.end)
+                    SyntaxRole.TOTAL -> addStyle(SpanStyle(color = syntax.total, fontWeight = FontWeight.Bold), span.start, span.end)
+                    SyntaxRole.CONSTANT -> addStyle(SpanStyle(color = syntax.constant), span.start, span.end)
                 }
-                start = end + 1
             }
         }
         return TransformedText(styled, OffsetMapping.Identity)
