@@ -57,4 +57,19 @@ class SectionsTest {
         assertEquals(doc.length - 3, s.single().replaceStart)
         assertEquals("4", s.single().preview)
     }
+
+    @Test fun bareTotalAfterEqualsShowsValueNotName() {
+        val answers = engine.answers("Sweets = 80 + 80\ntotal =")
+        assertEquals("160", answers[1])
+    }
+
+    @Test fun bareGrandTotalAfterEqualsShowsValue() {
+        val doc = "## A\nCab = 1\n\n## B\nSweets = 2\n\nGrand total ="
+        assertEquals("3", engine.answers(doc)[6])
+    }
+
+    @Test fun assignedTotalStoresValue() {
+        val results = engine.evaluate("Sweets = 80 + 80\nr_total = total")
+        assertEquals("160", results.last().display)
+    }
 }
