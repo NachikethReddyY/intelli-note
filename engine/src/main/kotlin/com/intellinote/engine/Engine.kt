@@ -160,12 +160,13 @@ class Engine(
      */
     fun highlight(document: String): List<SyntaxSpan> {
         val lines = document.split('\n')
-        val kinds = evaluateLines(lines).map { it.kind }
         val spans = ArrayList<SyntaxSpan>()
         val defined = HashSet<String>()
         var base = 0
-        for ((i, raw) in lines.withIndex()) {
-            highlightLine(raw, base, kinds[i] == LineKind.ASSIGNMENT, defined, spans)
+        for (raw in lines) {
+            // Colour by line shape: "Auto = 85 + 60 =" has a name before "=" even though its trailing
+            // "=" stops it evaluating as an assignment.
+            highlightLine(raw, base, true, defined, spans)
             base += raw.length + 1
         }
         return spans.sortedBy { it.start }
@@ -206,7 +207,9 @@ class Engine(
         val origin = at + segStart
         // Words before the "=" name the variable being assigned (one or more words).
         val eq = toks.indexOf(Token.Sym("="))
-        val defEnd = if (assigned && eq >= 1 && toks.subList(0, eq).all { it is Token.Word }) eq else 0
+        // Total words keep their total colour ("Total = 636.79" is not a definition).
+        val firstWord = (toks.firstOrNull() as? Token.Word)?.lower
+        val defEnd = if (assigned && eq >= 1 && toks.subList(0, eq).all { it is Token.Word } && firstWord !in TOTAL_WORDS) eq else 0
         val assignName = if (defEnd > 0) toks.subList(0, defEnd).joinToString(" ") { (it as Token.Word).lower } else null
 
         var k = 0

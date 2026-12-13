@@ -199,6 +199,7 @@ fun EditorScreen(
         scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar("Copied $what") }
     }
 
+    var bodyFocused by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val cursorLine = remember(field.text, field.selection) {
         field.text.substring(0, field.selection.start.coerceIn(0, field.text.length)).count { it == '\n' }
@@ -269,7 +270,9 @@ fun EditorScreen(
                     bodyStyle = bodyStyle,
                     focusRequester = focusRequester,
                     engine = engine,
-                    cursorLine = cursorLine,
+                    // Only a focused editor has a cursor line; otherwise heading markers stay hidden.
+                    cursorLine = if (bodyFocused) cursorLine else -1,
+                    onFocusChange = { bodyFocused = it },
                 )
             }
 
@@ -366,6 +369,7 @@ private fun PadEditor(
     focusRequester: FocusRequester,
     engine: Engine,
     cursorLine: Int,
+    onFocusChange: (Boolean) -> Unit,
 ) {
     val highlighter = remember(colors, cursorLine) { NoteHighlighter(colors, engine, cursorLine) }
 
@@ -386,7 +390,8 @@ private fun PadEditor(
                 .heightIn(min = 480.dp)
                 .padding(horizontal = 20.dp, vertical = 0.dp)
                 .padding(bottom = 200.dp)
-                .focusRequester(focusRequester),
+                .focusRequester(focusRequester)
+                .onFocusChanged { onFocusChange(it.isFocused) },
             decorationBox = { inner ->
                 Box {
                     if (value.text.isEmpty()) {

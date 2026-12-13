@@ -29,6 +29,17 @@ class HighlightTest {
         )
     }
 
+    @Test fun nameOnLineWithTrailingEqualsIsDefinition() {
+        // Lines ending in "=" show a ghost answer; the name must still be coloured as a definition.
+        val r = runs("Auto = 85 + 60 =\nAuto * 2")
+        assertEquals(SyntaxRole.DEFINITION, r.first { it.first == "Auto" }.second)
+        assertEquals(SyntaxRole.VARIABLE, r.filter { it.first == "Auto" }[1].second)
+    }
+
+    @Test fun totalWordStaysTotalNotDefinition() {
+        assertEquals(SyntaxRole.TOTAL, runs("Cab = 5\nTotal = Cab").first { it.first == "Total" }.second)
+    }
+
     @Test fun definedVariableIsColouredOnlyAfterAssignment() {
         val doc = "Cab = 85 + 60\nCab * 2\nCoffee * 2"
         val r = runs(doc)
