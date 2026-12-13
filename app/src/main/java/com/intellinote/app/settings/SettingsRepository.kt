@@ -24,6 +24,7 @@ data class AppSettings(
     val decimalPlaces: Int = 4,
     val thousandsSeparator: Boolean = true,
     val autoUpdateRates: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
     val noteFont: NoteFont = NoteFont.SANS,
     /** Style variant within [noteFont] (e.g. "heart" for Geist Serif, "grid" for Geist Pixel). */
     val noteFontStyle: String = "",
@@ -64,6 +65,10 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[KEY_AUTO_UPDATE_RATES] = enabled }
     }
 
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        dataStore.edit { it[KEY_AUTO_CHECK_UPDATES] = enabled }
+    }
+
     suspend fun setNoteFont(font: NoteFont, style: String = "") {
         dataStore.edit {
             it[KEY_NOTE_FONT] = font.name
@@ -79,6 +84,7 @@ class SettingsRepository(context: Context) {
         val KEY_DECIMAL_PLACES = intPreferencesKey("decimal_places")
         val KEY_THOUSANDS_SEPARATOR = booleanPreferencesKey("thousands_separator")
         val KEY_AUTO_UPDATE_RATES = booleanPreferencesKey("auto_update_rates")
+        val KEY_AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
 
         fun Preferences.toAppSettings(): AppSettings {
             val defaults = AppSettings()
@@ -91,6 +97,7 @@ class SettingsRepository(context: Context) {
                     .coerceIn(MIN_DECIMAL_PLACES, MAX_DECIMAL_PLACES),
                 thousandsSeparator = this[KEY_THOUSANDS_SEPARATOR] ?: defaults.thousandsSeparator,
                 autoUpdateRates = this[KEY_AUTO_UPDATE_RATES] ?: defaults.autoUpdateRates,
+                autoCheckUpdates = this[KEY_AUTO_CHECK_UPDATES] ?: defaults.autoCheckUpdates,
                 noteFont = this[KEY_NOTE_FONT]
                     ?.let { name -> NoteFont.entries.firstOrNull { it.name == name } }
                     ?: defaults.noteFont,

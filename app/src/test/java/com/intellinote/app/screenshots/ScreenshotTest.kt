@@ -21,6 +21,7 @@ import com.intellinote.app.ui.theme.IntelliNoteTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.test.performScrollToNode
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -75,6 +76,32 @@ class ScreenshotTest {
         save(name)
     }
 
+    @Test fun home_update() {
+        seed()
+        val update = com.intellinote.app.update.UpdateState(
+            available = com.intellinote.app.update.Release("0.0-beta.2", "https://example.invalid/a.apk", 0, ""),
+        )
+        rule.setContent {
+            IntelliNoteTheme(themeMode = ThemeMode.LIGHT) {
+                HomeScreen(HomeViewModel(c.padRepository), {}, {}, {}, update = update)
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        save("home_update")
+    }
+
+    @Test fun settings_updates() {
+        rule.setContent {
+            IntelliNoteTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(SettingsViewModel(c.settingsRepository, c.ratesRepository, c.updateRepository), onBack = {})
+            }
+        }
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+            .performScrollToNode(androidx.compose.ui.test.hasText("Check Automatically"))
+        rule.mainClock.advanceTimeBy(500)
+        save("settings_updates")
+    }
+
     @Test fun editor_light() = editor(ThemeMode.LIGHT, "editor_light")
     @Test fun editor_dark() = editor(ThemeMode.DARK, "editor_dark")
 
@@ -98,7 +125,7 @@ class ScreenshotTest {
     @Test fun settings_dark() {
         rule.setContent {
             IntelliNoteTheme(themeMode = ThemeMode.DARK) {
-                SettingsScreen(SettingsViewModel(c.settingsRepository, c.ratesRepository), onBack = {})
+                SettingsScreen(SettingsViewModel(c.settingsRepository, c.ratesRepository, c.updateRepository), onBack = {})
             }
         }
         save("settings_dark")
@@ -107,7 +134,7 @@ class ScreenshotTest {
     @Test fun settings_light() {
         rule.setContent {
             IntelliNoteTheme(themeMode = ThemeMode.LIGHT) {
-                SettingsScreen(SettingsViewModel(c.settingsRepository, c.ratesRepository), onBack = {})
+                SettingsScreen(SettingsViewModel(c.settingsRepository, c.ratesRepository, c.updateRepository), onBack = {})
             }
         }
         save("settings_light")
