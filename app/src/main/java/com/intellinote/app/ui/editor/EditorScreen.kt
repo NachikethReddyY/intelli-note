@@ -38,6 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -47,17 +48,14 @@ import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Notes
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
@@ -86,6 +85,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
@@ -153,7 +153,16 @@ fun EditorScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
-    var renameOpen by remember { mutableStateOf(false) }
+    // Title field: follows the saved name unless the user is typing in it.
+    var titleField by remember { mutableStateOf(TextFieldValue("")) }
+    var titleFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(state.title) {
+        if (!titleFocused) titleField = TextFieldValue(state.title)
+    }
+    // Leaving the screen while the title is still being typed in must still keep the name.
+    DisposableEffect(Unit) {
+        onDispose { if (titleFocused) viewModel.rename(titleField.text) }
+    }
     val scroll = rememberScrollState()
     // One engine for the screen: building a unit registry is costly, and this runs on the main thread.
     val engine = remember { Engine() }
@@ -162,6 +171,11 @@ fun EditorScreen(
     val bodyStyle = remember(family) { EditorTextStyle.copy(fontFamily = family) }
 
     var field by remember { mutableStateOf(TextFieldValue("")) }
+    val metaLine = remember(state.updatedAt, field.text) {
+        val lines = field.text.lines().count { it.isNotBlank() }
+        val date = formatEditedDate(context, state.updatedAt)
+        if (date.isEmpty()) "$lines lines" else "$date · $lines ${if (lines == 1) "line" else "lines"}"
+    }
     var initialized by remember { mutableStateOf(false) }
     LaunchedEffect(state.loaded) {
         if (state.loaded && !initialized) {
@@ -205,13 +219,38 @@ fun EditorScreen(
                     .verticalScroll(scroll)
                     .padding(top = statusTop + 60.dp),
             ) {
-                Text(
-                    formatEditedDate(context, state.updatedAt),
-                    style = Typo.codeSmall,
-                    color = colors.secondaryLabel,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                )
+                // Header: a large editable title, then the date and the note's size.
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                    BasicTextField(
+                        value = titleField,
+                        onValueChange = { titleField = it },
+                        textStyle = IosType.largeTitle.copy(color = colors.label),
+                        cursorBrush = SolidColor(colors.tint),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focus ->
+                                if (titleFocused && !focus.isFocused) viewModel.rename(titleField.text)
+                                titleFocused = focus.isFocused
+                            },
+                        decorationBox = { inner ->
+                            Box {
+                                if (titleField.text.isEmpty()) {
+                                    Text(UNTITLED, style = IosType.largeTitle, color = colors.tertiaryLabel)
+                                }
+                                inner()
+                            }
+                        },
+                    )
+                    Text(
+                        metaLine,
+                        style = Typo.codeSmall,
+                        color = colors.secondaryLabel,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
+                    )
+                }
                 PadEditor(
                     value = field,
                     onValueChange = {
@@ -246,32 +285,7 @@ fun EditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack, iconOffset = 3.dp)
-                // The note's name: tap to rename.
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .clickable { renameOpen = true }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        state.title.ifEmpty { UNTITLED },
-                        style = IosType.headline,
-                        color = colors.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                if (renameOpen) {
-                    RenameNoteDialog(
-                        initial = state.title.ifEmpty { UNTITLED },
-                        onConfirm = { viewModel.rename(it); renameOpen = false },
-                        onDismiss = { renameOpen = false },
-                    )
-                }
+                Spacer(Modifier.weight(1f))
                 if (imeVisible) {
                     GlassPrimaryButton(Icons.Rounded.Check, "Done", onClick = { focusManager.clearFocus() }, size = 44.dp)
                 } else {
@@ -540,39 +554,6 @@ private class GhostMapping(private val inserts: List<Pair<Int, Int>>) : OffsetMa
     }
 }
 
-/** Asks for a new name for the note. Confirm saves it; a blank name becomes "Untitled Note". */
-@Composable
-private fun RenameNoteDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    val c = IntelliNoteTheme.colors
-    var name by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = c.elevated,
-        title = { Text("Note Name", style = IosType.headline, color = c.label) },
-        text = {
-            TextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                placeholder = { Text(UNTITLED, color = c.tertiaryLabel) },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = c.fill,
-                    unfocusedContainerColor = c.fill,
-                    focusedTextColor = c.label,
-                    unfocusedTextColor = c.label,
-                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(name.text) }) { Text("Done", color = c.tint, style = IosType.headline) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = c.label, style = IosType.body) }
-        },
-    )
-}
 
 /** The text after replacing what the suggestion covers, with the cursor placed after it. */
 private fun accept(field: TextFieldValue, s: Suggestion): TextFieldValue {
