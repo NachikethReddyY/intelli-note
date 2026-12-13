@@ -303,7 +303,7 @@ fun SettingsScreen(
                     .padding(top = statusTop)
                     .padding(horizontal = 16.dp),
             ) {
-                GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack, modifier = Modifier.align(Alignment.CenterStart), iconOffset = 3.dp)
+                GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack, modifier = Modifier.align(Alignment.CenterStart))
                 Text(
                     "Settings",
                     style = IosType.headline,

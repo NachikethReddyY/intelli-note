@@ -284,7 +284,7 @@ fun EditorScreen(
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack, iconOffset = 3.dp)
+                GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack)
                 Spacer(Modifier.weight(1f))
                 if (imeVisible) {
                     GlassPrimaryButton(Icons.Rounded.Check, "Done", onClick = { focusManager.clearFocus() }, size = 44.dp)
