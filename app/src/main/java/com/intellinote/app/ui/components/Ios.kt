@@ -90,7 +90,7 @@ object Ios {
     val Margin = 16.dp
     val RowHeight = 44.dp
     val NavBarHeight = 44.dp
-    val CellRadius = 12.dp
+    val CellRadius = 22.dp
     val Hairline = 0.5.dp
 }
 
@@ -456,8 +456,8 @@ fun IosSegmentedControl(
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .height(32.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .height(36.dp)
+            .clip(RoundedCornerShape(percent = 50))
             .background(c.fill)
             .padding(2.dp),
     ) {
@@ -468,8 +468,8 @@ fun IosSegmentedControl(
                 .offset(x = x)
                 .width(segment)
                 .fillMaxHeight()
-                .shadow(2.dp, RoundedCornerShape(7.dp))
-                .background(c.fillSelected, RoundedCornerShape(7.dp)),
+                .shadow(3.dp, RoundedCornerShape(percent = 50))
+                .background(c.fillSelected, RoundedCornerShape(percent = 50)),
         )
         Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { i, label ->

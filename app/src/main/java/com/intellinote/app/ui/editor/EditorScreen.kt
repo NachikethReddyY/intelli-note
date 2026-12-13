@@ -91,7 +91,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.intellinote.app.ui.components.Hairline
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
+import androidx.compose.material.icons.rounded.Check
+import com.intellinote.app.ui.components.GlassCapsule
+import com.intellinote.app.ui.components.GlassCapsuleItem
+import com.intellinote.app.ui.components.GlassCircleButton
+import com.intellinote.app.ui.components.GlassPrimaryButton
+import com.intellinote.app.ui.components.ProvideGlass
+import com.intellinote.app.ui.components.ScrollEdgeFade
+import com.intellinote.app.ui.components.glass
+import com.intellinote.app.ui.components.glassSource
 import com.intellinote.app.ui.components.Ios
 import com.intellinote.app.ui.components.IosBackButton
 import com.intellinote.app.ui.components.IosIconButton
@@ -159,36 +170,62 @@ fun EditorScreen(
     }
     val currentResult = results.getOrNull(cursorLine)?.takeIf { it.hasResult && it.kind != LineKind.ERROR }
 
-    Scaffold(
-        containerColor = colors.background,
-        contentWindowInsets = WindowInsets(0),
-        snackbarHost = {
-            SnackbarHost(snackbar) { data ->
-                Snackbar(
-                    shape = RoundedCornerShape(14.dp),
-                    containerColor = colors.elevated,
-                    contentColor = colors.label,
-                    modifier = Modifier.padding(horizontal = 16.dp).shadow(12.dp, RoundedCornerShape(14.dp)),
-                ) { Text(data.visuals.message, style = IosType.subheadline, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    ProvideGlass {
+        Box(Modifier.fillMaxSize().background(colors.background)) {
+            // Page content: the glass controls refract this.
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .glassSource()
+                    .background(colors.background)
+                    .imePadding()
+                    .verticalScroll(scroll)
+                    .padding(top = statusTop + 60.dp),
+            ) {
+                Text(
+                    formatEditedDate(context, state.updatedAt),
+                    style = IosType.footnote,
+                    color = colors.secondaryLabel,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                )
+                PadEditor(
+                    value = field,
+                    onValueChange = {
+                        field = it
+                        viewModel.onTextChange(it.text)
+                    },
+                    results = results,
+                    colors = colors,
+                    bodyStyle = bodyStyle,
+                    resultStyle = resultStyle,
+                    focusRequester = focusRequester,
+                    onCopy = { copy(it) },
+                )
             }
-        },
-        topBar = {
-            IosNavBar(
-                background = colors.background,
-                scrolled = scroll.value > 0,
-                leading = { IosBackButton("Notes", onBack) },
-                trailing = {
-                    if (imeVisible) {
-                        IosTextButton("Done", onClick = { focusManager.clearFocus() }, bold = true)
-                    } else {
-                        IosIconButton(Icons.Outlined.IosShare, "Share", onClick = { share(context, field.text, results) })
+
+            // Top: scroll-edge fade + floating glass controls.
+            ScrollEdgeFade(top = true, height = statusTop + 64.dp, color = colors.background, modifier = Modifier.align(Alignment.TopCenter))
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = statusTop)
+                    .height(60.dp)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack, iconOffset = 3.dp)
+                Spacer(Modifier.weight(1f))
+                if (imeVisible) {
+                    GlassPrimaryButton(Icons.Rounded.Check, "Done", onClick = { focusManager.clearFocus() }, size = 44.dp)
+                } else {
+                    GlassCapsule {
+                        GlassCapsuleItem(Icons.Outlined.IosShare, "Share", onClick = { share(context, field.text, results) })
                         Box {
-                            IosPressable(onClick = { menuOpen = true }, contentDescription = "More") {
-                                Box(
-                                    Modifier.size(24.dp).border(1.6.dp, colors.tint, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) { Icon(Icons.Outlined.MoreHoriz, null, tint = colors.tint, modifier = Modifier.size(18.dp)) }
-                            }
+                            GlassCapsuleItem(Icons.Outlined.MoreHoriz, "More", onClick = { menuOpen = true })
                             IosMenu(
                                 expanded = menuOpen,
                                 onDismiss = { menuOpen = false },
@@ -201,50 +238,36 @@ fun EditorScreen(
                             )
                         }
                     }
-                },
-            )
-        },
-        bottomBar = {
-            Column(Modifier.navigationBarsPadding().imePadding()) {
+                }
+            }
+
+            // Bottom: while typing, a floating result pill above a glass key bar.
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SnackbarHost(snackbar, modifier = Modifier.align(Alignment.CenterHorizontally)) { data ->
+                    Box(
+                        Modifier.glass(RoundedCornerShape(percent = 50)).padding(horizontal = 20.dp, vertical = 12.dp),
+                    ) { Text(data.visuals.message, style = IosType.subheadline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
                 AnimatedVisibility(
                     visible = imeVisible && currentResult != null,
                     enter = fadeIn() + slideInVertically { it / 2 },
                     exit = fadeOut() + slideOutVertically { it / 2 },
                 ) {
-                    currentResult?.let { r -> ResultBar(r.display!!, resultStyle, onCopy = { copy(r.display!!) }) }
+                    currentResult?.let { r -> ResultPill(r.display!!, resultStyle, onCopy = { copy(r.display!!) }) }
                 }
-                AnimatedVisibility(visible = imeVisible) {
+                AnimatedVisibility(visible = imeVisible, enter = fadeIn(), exit = fadeOut()) {
                     KeyboardAccessory(onInsert = { snippet -> field = insert(field, snippet) })
                 }
             }
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(scroll),
-        ) {
-            Text(
-                formatEditedDate(context, state.updatedAt),
-                style = IosType.footnote,
-                color = colors.secondaryLabel,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
-            )
-            PadEditor(
-                value = field,
-                onValueChange = {
-                    field = it
-                    viewModel.onTextChange(it.text)
-                },
-                results = results,
-                colors = colors,
-                bodyStyle = bodyStyle,
-                resultStyle = resultStyle,
-                focusRequester = focusRequester,
-                onCopy = { copy(it) },
-            )
         }
     }
 }
@@ -352,35 +375,34 @@ private fun ResultCell(text: String, muted: Boolean, style: TextStyle, colors: E
 }
 
 @Composable
-private fun ResultBar(display: String, style: TextStyle, onCopy: () -> Unit) {
+private fun ResultPill(display: String, style: TextStyle, onCopy: () -> Unit) {
     val c = IntelliNoteTheme.colors
-    Column(Modifier.background(c.bar)) {
-        Hairline()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = Ios.RowHeight)
-                .padding(start = 20.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("=", style = style, color = c.tertiaryLabel)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                display,
-                style = style.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-                color = c.tint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IosTextButton("Copy", onClick = onCopy)
-        }
+    Row(
+        Modifier
+            .height(48.dp)
+            .glass(RoundedCornerShape(percent = 50))
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onCopy)
+            .padding(start = 18.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("=", style = style, color = c.tertiaryLabel)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            display,
+            style = style.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+            color = c.tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 260.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Icon(Icons.Outlined.ContentCopy, "Copy result", tint = c.secondaryLabel, modifier = Modifier.size(18.dp))
     }
 }
 
 private val KEYS = listOf("+", "−", "×", "÷", "%", "^", "(", ")", "=", "$", "in", "sum", "prev", "#", "//")
 
-/** Accessory row styled like iOS keyboard keys: keyboard-grey bar, rounded keys with a 1pt shadow. */
+/** Floating glass key bar: operators the soft keyboard buries. */
 @Composable
 private fun KeyboardAccessory(onInsert: (String) -> Unit) {
     val c = IntelliNoteTheme.colors
@@ -388,21 +410,22 @@ private fun KeyboardAccessory(onInsert: (String) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(c.keyboard)
+            .height(52.dp)
+            .glass(RoundedCornerShape(percent = 50))
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         KEYS.forEach { key ->
             val source = remember { MutableInteractionSource() }
             val pressed by source.collectIsPressedAsState()
             Box(
                 Modifier
-                    .height(38.dp)
-                    .widthIn(min = 40.dp)
-                    .shadow(1.dp, RoundedCornerShape(6.dp), clip = false)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (pressed) c.fill else c.key)
+                    .height(40.dp)
+                    .widthIn(min = 42.dp)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(if (pressed) c.fill else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable(source, indication = null) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onInsert(
@@ -413,10 +436,10 @@ private fun KeyboardAccessory(onInsert: (String) -> Unit) {
                             },
                         )
                     }
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(key, style = IosType.body.copy(fontSize = 19.sp), color = c.label)
+                Text(key, style = IosType.body.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium), color = c.label)
             }
         }
     }
