@@ -8,6 +8,9 @@ import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -139,6 +142,7 @@ import com.intellinote.engine.SyntaxSpan
 import com.intellinote.engine.Suggestion
 import kotlinx.coroutines.launch
 import java.util.Date
+import kotlin.math.roundToInt
 
 @Composable
 fun EditorScreen(
@@ -354,10 +358,10 @@ fun EditorScreen(
                         Modifier.glass(RoundedCornerShape(percent = 50)).padding(horizontal = 20.dp, vertical = 12.dp),
                     ) { Text(data.visuals.message, style = IosType.subheadline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
-                AnimatedVisibility(visible = imeVisible && suggestions.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(visible = imeVisible && suggestions.isNotEmpty(), enter = fadeIn(Motion.enter), exit = fadeOut(Motion.exit)) {
                     SuggestionBar(suggestions, onPick = { commit(accept(field, it)) })
                 }
-                AnimatedVisibility(visible = imeVisible, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(visible = imeVisible, enter = fadeIn(Motion.enter), exit = fadeOut(Motion.exit)) {
                     KeyboardAccessory(onInsert = { snippet -> commit(insert(field, snippet)) })
                 }
             }
@@ -377,6 +381,10 @@ private fun PadEditor(
     onFocusChange: (Boolean) -> Unit,
 ) {
     val highlighter = remember(colors, cursorLine) { NoteHighlighter(colors, engine, cursorLine) }
+    // Answers for the right-hand column, and where each logical line starts in the text.
+    val sides = remember(value.text) { engine.sideResults(value.text) }
+    val starts = remember(value.text) { lineStarts(value.text) }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
 
     Box(
         Modifier
@@ -389,11 +397,13 @@ private fun PadEditor(
             textStyle = bodyStyle.copy(color = colors.label),
             cursorBrush = SolidColor(colors.tint),
             visualTransformation = highlighter,
+            onTextLayout = { layout = it },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 480.dp)
-                .padding(horizontal = 20.dp, vertical = 0.dp)
+                // Right gutter keeps the side column clear of long lines.
+                .padding(start = 20.dp, end = SideGutter)
                 .padding(bottom = 200.dp)
                 .focusRequester(focusRequester)
                 .onFocusChanged { onFocusChange(it.isFocused) },
@@ -410,7 +420,40 @@ private fun PadEditor(
             },
         )
 
+        // Answers sit level with their line, in the right-hand column. Positions come from the layout,
+        // so wrapped lines stay aligned; a stale layout (text changed, not yet laid out) is skipped.
+        val lay = layout
+        if (lay != null && lay.layoutInput.text.text == value.text) {
+            sides.forEach { (line, answer) ->
+                val offset = starts.getOrNull(line) ?: return@forEach
+                val top = lay.getLineTop(lay.getLineForOffset(offset))
+                Text(
+                    answer,
+                    style = bodyStyle.copy(fontFamily = GeistMono, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = colors.syntax.answer),
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 16.dp)
+                        .offset { IntOffset(0, top.roundToInt()) },
+                )
+            }
+        }
     }
+}
+
+private val SideGutter = 96.dp
+
+/** One motion curve for the editor's overlays: quick in, a little quicker out, no bounce. */
+private object Motion {
+    val enter = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
+    val exit = tween<Float>(durationMillis = 140, easing = FastOutLinearInEasing)
+}
+
+/** Offset where each line of [text] starts, so a line index maps to a text offset. */
+private fun lineStarts(text: String): List<Int> {
+    val out = arrayListOf(0)
+    text.forEachIndexed { i, c -> if (c == '\n') out += i + 1 }
+    return out
 }
 
 private val KEYS = listOf("+", "−", "×", "÷", "%", "^", "(", ")", "=", "$", "in", "sum", "prev", "#", "//")
@@ -480,13 +523,11 @@ private class NoteHighlighter(
 ) : VisualTransformation {
     private var cachedText: String? = null
     private var cachedSpans: List<SyntaxSpan> = emptyList()
-    private var cachedAnswers: Map<Int, String> = emptyMap()
 
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
         if (raw != cachedText) {
             cachedSpans = try { engine.highlight(raw) } catch (_: Exception) { emptyList() }
-            cachedAnswers = try { engine.answers(raw) } catch (_: Exception) { emptyMap() }
             cachedText = raw
         }
         val syntax = colors.syntax
@@ -526,33 +567,8 @@ private class NoteHighlighter(
                 }
             }
         }
-        if (cachedAnswers.isEmpty()) return TransformedText(styled, OffsetMapping.Identity)
-
-        // Ghost answers: after the last "=" of each line that ends in one. Not part of the note's text.
-        val inserts = ArrayList<Pair<Int, String>>()
-        var lineStart = 0
-        var lineIndex = 0
-        while (lineStart <= raw.length) {
-            val lineEnd = raw.indexOf('\n', lineStart).let { if (it < 0) raw.length else it }
-            cachedAnswers[lineIndex]?.let { answer ->
-                val eq = raw.lastIndexOf('=', lineEnd - 1)
-                if (eq >= lineStart) inserts += (eq + 1) to " $answer"
-            }
-            lineStart = lineEnd + 1
-            lineIndex++
-        }
-        if (inserts.isEmpty()) return TransformedText(styled, OffsetMapping.Identity)
-
-        val ghosted = buildAnnotatedString {
-            var pos = 0
-            for ((at, answer) in inserts) {
-                append(styled.subSequence(pos, at))
-                withStyle(SpanStyle(color = syntax.answer, fontWeight = FontWeight.Medium)) { append(answer) }
-                pos = at
-            }
-            append(styled.subSequence(pos, styled.length))
-        }
-        return TransformedText(ghosted, GhostMapping(inserts.map { (at, answer) -> at to answer.length }))
+        // Answers are drawn in a side column (see PadEditor), so the text itself is never altered.
+        return TransformedText(styled, OffsetMapping.Identity)
     }
 
     override fun equals(other: Any?) = other is NoteHighlighter && other.colors == colors && other.cursorLine == cursorLine
@@ -560,32 +576,6 @@ private class NoteHighlighter(
 }
 
 private fun lineAt(text: String, index: Int): String = text.split('\n').getOrElse(index) { "" }
-
-/**
- * Maps offsets across ghost text inserted at [inserts] (original offset, inserted length, sorted).
- * The cursor can sit just before a ghost but never inside it: taps inside map to its start.
- */
-private class GhostMapping(private val inserts: List<Pair<Int, Int>>) : OffsetMapping {
-    override fun originalToTransformed(offset: Int): Int {
-        var shift = 0
-        for ((at, len) in inserts) {
-            if (at < offset) shift += len else break
-        }
-        return offset + shift
-    }
-
-    override fun transformedToOriginal(offset: Int): Int {
-        var shift = 0
-        for ((at, len) in inserts) {
-            val start = at + shift
-            if (offset <= start) break
-            if (offset < start + len) return at
-            shift += len
-        }
-        return offset - shift
-    }
-}
-
 
 /** The text after replacing what the suggestion covers, with the cursor placed after it. */
 private fun accept(field: TextFieldValue, s: Suggestion): TextFieldValue {
