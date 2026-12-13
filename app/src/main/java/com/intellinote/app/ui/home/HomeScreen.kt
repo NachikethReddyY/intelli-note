@@ -226,14 +226,15 @@ fun HomeScreen(
                             }
                         }
                     } else {
-                        if (notes.isNotEmpty()) {
-                            item(key = "notes") {
+                        groupByDate(notes, today).forEach { section ->
+                            item(key = "hdr-${section.title}") { IosSectionHeader(section.title) }
+                            item(key = "grp-${section.title}") {
                                 NoteGroup(
-                                    pads = notes,
+                                    pads = section.pads,
                                     query = query,
                                     today = today,
                                     is24h = is24h,
-                                    modifier = Modifier.padding(top = 12.dp).animateItem(),
+                                    modifier = Modifier.padding(bottom = 4.dp).animateItem(),
                                     onOpen = { onOpenPad(it.id) },
                                     onTogglePin = viewModel::togglePin,
                                     onDuplicate = viewModel::duplicate,
@@ -279,12 +280,6 @@ fun HomeScreen(
                     color = colors.label,
                     modifier = Modifier.align(Alignment.Center).alpha(inlineTitleAlpha),
                 )
-                GlassCircleButton(
-                    icon = Icons.Outlined.Settings,
-                    contentDescription = "Settings",
-                    onClick = onOpenSettings,
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                )
             }
 
             // Bottom overlay: scroll-edge fade, search field, compose / cancel, and the snackbar.
@@ -299,6 +294,13 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Settings sits at the bottom, within thumb reach, beside search.
+                GlassCircleButton(
+                    icon = Icons.Outlined.Settings,
+                    contentDescription = "Settings",
+                    onClick = onOpenSettings,
+                    size = 48.dp,
+                )
                 GlassSearchField(
                     query = query,
                     onQueryChange = viewModel::onQueryChange,
@@ -553,6 +555,35 @@ private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
 /** Epoch day in the device's local time zone. */
 private fun localDay(millis: Long): Long =
     Math.floorDiv(millis + TimeZone.getDefault().getOffset(millis), DAY_MS)
+
+/** A heading and the notes under it on the home list. */
+internal data class NoteSection(val title: String, val pads: List<Pad>)
+
+/**
+ * Groups the (already sorted) notes like iOS Notes: Pinned first, then Today, Yesterday,
+ * Previous 7 Days, Previous 30 Days, and one section per month after that.
+ */
+internal fun groupByDate(pads: List<Pad>, today: Long, locale: Locale = Locale.getDefault()): List<NoteSection> {
+    val sections = LinkedHashMap<String, MutableList<Pad>>()
+    fun add(title: String, pad: Pad) = sections.getOrPut(title) { mutableListOf() }.add(pad)
+    for (pad in pads) {
+        when {
+            pad.pinned -> add("Pinned", pad)
+            else -> {
+                val days = today - localDay(pad.updatedAt)
+                val title = when {
+                    days <= 0 -> "Today"
+                    days == 1L -> "Yesterday"
+                    days < 7 -> "Previous 7 Days"
+                    days < 30 -> "Previous 30 Days"
+                    else -> SimpleDateFormat("LLLL yyyy", locale).format(Date(pad.updatedAt))
+                }
+                add(title, pad)
+            }
+        }
+    }
+    return sections.map { (title, list) -> NoteSection(title, list) }
+}
 
 /** Row date as in iOS Notes: time today, "Yesterday", weekday within a week, else a short date. */
 private fun rowDate(updatedAt: Long, today: Long, is24h: Boolean): String {

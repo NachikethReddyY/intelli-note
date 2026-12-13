@@ -47,8 +47,12 @@ import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Notes
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -114,6 +118,7 @@ import com.intellinote.app.ui.components.IosTextButton
 import com.intellinote.app.ui.theme.EditorTextStyle
 import com.intellinote.app.ui.theme.GeistMono
 import com.intellinote.app.ui.theme.GeistSerif
+import com.intellinote.app.data.UNTITLED
 import com.intellinote.app.ui.theme.ResultPixelStyle
 import com.intellinote.app.ui.theme.Typo
 import com.intellinote.app.ui.theme.ExtendedColors
@@ -146,6 +151,7 @@ fun EditorScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
+    var renameOpen by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     // One engine for the screen: building a unit registry is costly, and this runs on the main thread.
     val engine = remember { Engine() }
@@ -238,7 +244,32 @@ fun EditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack, iconOffset = 3.dp)
-                Spacer(Modifier.weight(1f))
+                // The note's name: tap to rename.
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .clickable { renameOpen = true }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        state.title.ifEmpty { UNTITLED },
+                        style = IosType.headline,
+                        color = colors.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (renameOpen) {
+                    RenameNoteDialog(
+                        initial = state.title.ifEmpty { UNTITLED },
+                        onConfirm = { viewModel.rename(it); renameOpen = false },
+                        onDismiss = { renameOpen = false },
+                    )
+                }
                 if (imeVisible) {
                     GlassPrimaryButton(Icons.Rounded.Check, "Done", onClick = { focusManager.clearFocus() }, size = 44.dp)
                 } else {
@@ -549,6 +580,40 @@ private class NoteHighlighter(
 }
 
 private fun lineAt(text: String, index: Int): String = text.split('\n').getOrElse(index) { "" }
+
+/** Asks for a new name for the note. Confirm saves it; a blank name becomes "Untitled Note". */
+@Composable
+private fun RenameNoteDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    val c = IntelliNoteTheme.colors
+    var name by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.elevated,
+        title = { Text("Note Name", style = IosType.headline, color = c.label) },
+        text = {
+            TextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                placeholder = { Text(UNTITLED, color = c.tertiaryLabel) },
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = c.fill,
+                    unfocusedContainerColor = c.fill,
+                    focusedTextColor = c.label,
+                    unfocusedTextColor = c.label,
+                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name.text) }) { Text("Done", color = c.tint, style = IosType.headline) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = c.label, style = IosType.body) }
+        },
+    )
+}
 
 /** The text after replacing what the suggestion covers, with the cursor placed after it. */
 private fun accept(field: TextFieldValue, s: Suggestion): TextFieldValue {

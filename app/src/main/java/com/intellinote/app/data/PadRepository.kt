@@ -6,6 +6,10 @@ import kotlinx.coroutines.flow.map
 
 private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 private const val TRASH_RETENTION_DAYS = 30L
+private const val NAME_MAX = 80
+
+/** Default name for a new note. */
+const val UNTITLED = "Untitled Note"
 
 class PadRepository(
     private val dao: PadDao,
@@ -29,11 +33,25 @@ class PadRepository(
 
     suspend fun createPad(body: String = ""): Long {
         val now = clock()
-        return dao.insert(PadEntity(body = body, createdAt = now, updatedAt = now))
+        return dao.insert(PadEntity(body = body, name = nextUntitledName(), createdAt = now, updatedAt = now))
     }
 
     suspend fun updateBody(id: Long, body: String) {
         dao.updateBody(id, body, clock())
+    }
+
+    /** Renames a note. A blank name goes back to the default, "Untitled Note". */
+    suspend fun rename(id: Long, name: String) {
+        dao.updateName(id, name.trim().take(NAME_MAX).ifEmpty { UNTITLED }, clock())
+    }
+
+    /** "Untitled Note", then "Untitled Note 2", "… 3" …: one more than the highest number in use. */
+    suspend fun nextUntitledName(): String {
+        val used = dao.untitledNames().map { n ->
+            if (n == UNTITLED) 1 else n.removePrefix("$UNTITLED ").toIntOrNull() ?: 0
+        }
+        val next = (used.maxOrNull() ?: 0) + 1
+        return if (next == 1) UNTITLED else "$UNTITLED $next"
     }
 
     suspend fun setPinned(id: Long, pinned: Boolean) {
@@ -55,7 +73,7 @@ class PadRepository(
     suspend fun duplicate(id: Long): Long? {
         val source = dao.get(id) ?: return null
         val now = clock()
-        return dao.insert(PadEntity(body = source.body, pinned = false, createdAt = now, updatedAt = now))
+        return dao.insert(PadEntity(body = source.body, name = source.name, pinned = false, createdAt = now, updatedAt = now))
     }
 
     /** Deletes blank pads and pads trashed more than 30 days ago. */

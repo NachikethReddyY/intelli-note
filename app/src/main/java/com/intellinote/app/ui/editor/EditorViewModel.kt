@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.intellinote.app.data.PadRepository
+import com.intellinote.app.data.UNTITLED
 import com.intellinote.app.settings.AppSettings
 import com.intellinote.engine.Engine
 import com.intellinote.engine.Formatter
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
 data class EditorState(
     val loaded: Boolean = false,
     val text: String = "",
+    val title: String = "",
     val pinned: Boolean = false,
     val updatedAt: Long = 0L,
 )
@@ -74,7 +76,13 @@ class EditorViewModel(
             val body = pad?.body.orEmpty()
             lastSaved = body
             text.value = body
-            _state.value = EditorState(loaded = true, text = body, pinned = pad?.pinned ?: false, updatedAt = pad?.updatedAt ?: System.currentTimeMillis())
+            _state.value = EditorState(
+                loaded = true,
+                text = body,
+                title = pad?.title.orEmpty(),
+                pinned = pad?.pinned ?: false,
+                updatedAt = pad?.updatedAt ?: System.currentTimeMillis(),
+            )
         }
         viewModelScope.launch {
             text.filterNotNull().drop(1).debounce(400).collect { save(it) }
@@ -85,6 +93,13 @@ class EditorViewModel(
         if (newText == _state.value.text) return
         _state.value = _state.value.copy(text = newText, updatedAt = System.currentTimeMillis())
         text.value = newText
+    }
+
+    /** Renames the note; a blank name becomes "Untitled Note". */
+    fun rename(name: String) {
+        val clean = name.trim().take(80).ifEmpty { UNTITLED }
+        _state.value = _state.value.copy(title = clean, updatedAt = System.currentTimeMillis())
+        viewModelScope.launch { repo.rename(padId, clean) }
     }
 
     fun togglePin() {

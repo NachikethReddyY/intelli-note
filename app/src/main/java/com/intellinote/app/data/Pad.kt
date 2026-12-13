@@ -11,14 +11,21 @@ data class Pad(
     val pinned: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
+    /** The note's own title; "" when the note has none and [title] comes from its body. */
+    val name: String = "",
 ) {
     private val contentLines: List<String> by lazy {
         body.lineSequence().map { stripMarkers(it) }.filter { it.isNotEmpty() }.toList()
     }
 
-    /** First non-blank line, with leading '#', '/', whitespace stripped and trimmed; max 80 chars; "" if none. */
+    /**
+     * The note's name if it has one, otherwise its first non-blank line (leading '#', '/', whitespace
+     * stripped and trimmed); max 80 chars; "" if neither.
+     */
     val title: String by lazy {
-        contentLines.firstOrNull()?.take(TITLE_MAX)?.trimEnd().orEmpty()
+        name.trim().take(TITLE_MAX).ifEmpty {
+            contentLines.firstOrNull()?.take(TITLE_MAX)?.trimEnd().orEmpty()
+        }
     }
 
     /** The next up-to-3 non-blank lines after the title line, each trimmed (leading '#'/'//' stripped), joined with "  ·  ", max 160 chars. */
