@@ -67,7 +67,7 @@ class Engine(
         }
 
         // The phrase being typed, e.g. "gr" or "Grand To", up to the cursor.
-        val word = before.takeLastWhile { it.isLetter() || it == ' ' }.trimStart()
+        val word = before.takeLastWhile { it.isLetter() || it == ' ' || it == '_' }.trimStart()
         if (word.isEmpty()) return out
         // Units and keywords only help inside a calculation, i.e. after a number on the line.
         val mathLine = before.dropLast(word.length).any { it.isDigit() }
@@ -80,7 +80,7 @@ class Engine(
             }
         }
         for (name in rankMatches(word, names)) {
-            val preview = valueOf(name.lowercase(), ctx)?.let { formatter.format(it) }
+            val preview = valueOf(name.lowercase().replace('_', ' '), ctx)?.let { formatter.format(it) }
             out += Suggestion(name, c - word.length, preview)
         }
         return out
@@ -91,7 +91,7 @@ class Engine(
      * "totl" for "total"), shortest first. Returns at most six.
      */
     private fun rankMatches(word: String, names: Collection<String>): List<String> {
-        val w = word.lowercase()
+        val w = word.lowercase().replace('_', ' ')
         return names
             .filter { it.length > 1 && !it.equals(word, ignoreCase = true) }
             .mapNotNull { n ->
@@ -223,7 +223,7 @@ class Engine(
                     val role: SyntaxRole? = when {
                         k < defEnd -> SyntaxRole.DEFINITION
                         w in TOTAL_WORDS -> SyntaxRole.TOTAL
-                        w == "grand" && nextIsTotal -> SyntaxRole.TOTAL
+                        (w == "grand" && nextIsTotal) || w == "grand total" -> SyntaxRole.TOTAL
                         w in defined -> SyntaxRole.VARIABLE
                         w == "x" -> SyntaxRole.OPERATOR // "3 x 4" → multiplication
                         w in KEYWORD_WORDS -> SyntaxRole.KEYWORD
@@ -653,6 +653,7 @@ class Engine(
                 "phi", "φ" -> return Quantity((1 + Math.sqrt(5.0)) / 2)
                 "prev", "previous", "ans", "last" -> return ctx.prev ?: throw CalcException("No previous result")
                 "sum", "total" -> return sum(ctx.block)
+                "grand total" -> return sum(ctx.sections)
                 "grand" -> {
                     if (peekWord() != "total") throw CalcException("Unknown word ${tok.text}")
                     pos++

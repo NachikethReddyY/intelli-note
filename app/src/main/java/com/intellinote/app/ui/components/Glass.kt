@@ -111,7 +111,15 @@ fun Modifier.glass(shape: Shape = CircleShape, elevation: Dp = 10.dp): Modifier 
 fun Modifier.glassBlur(): Modifier {
     val c = IntelliNoteTheme.colors
     val state = LocalGlassState.current ?: return this
-    return this.hazeChild(state, style = glassStyle(c))
+    // A light blur: enough to keep text readable under the bar without looking heavy.
+    val style = HazeStyle(
+        backgroundColor = c.background,
+        tints = listOf(HazeTint(if (c.dark) Color(0x52262628) else Color(0x8CFFFFFF))),
+        blurRadius = 10.dp,
+        noiseFactor = 0f,
+        fallbackTint = HazeTint(if (c.dark) Color(0xE6252527) else Color(0xEBF7F7F9)),
+    )
+    return this.hazeChild(state, style = style)
 }
 
 /** Glass surface with arbitrary content. */
@@ -206,8 +214,10 @@ fun GlassCapsuleItem(icon: ImageVector, contentDescription: String, onClick: () 
  */
 @Composable
 fun ScrollEdgeFade(top: Boolean, height: Dp, modifier: Modifier = Modifier, color: Color = IntelliNoteTheme.colors.groupedBackground) {
-    val stops = if (top) listOf(color.copy(alpha = 0.94f), color.copy(alpha = 0.7f), color.copy(alpha = 0f))
-    else listOf(color.copy(alpha = 0f), color.copy(alpha = 0.7f), color.copy(alpha = 0.94f))
+    // The far end is fully transparent black (0,0,0,0) so the fade blends smoothly into content.
+    val clear = Color(0x00000000)
+    val stops = if (top) listOf(color.copy(alpha = 0.94f), color.copy(alpha = 0.7f), clear)
+    else listOf(clear, color.copy(alpha = 0.7f), color.copy(alpha = 0.94f))
     Box(modifier.fillMaxWidth().height(height).background(Brush.verticalGradient(stops)))
 }
 

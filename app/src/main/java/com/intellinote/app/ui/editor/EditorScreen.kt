@@ -75,6 +75,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
@@ -171,11 +174,10 @@ fun EditorScreen(
     val bodyStyle = remember(family) { EditorTextStyle.copy(fontFamily = family) }
 
     var field by remember { mutableStateOf(TextFieldValue("")) }
-    val metaLine = remember(state.updatedAt, field.text) {
-        val lines = field.text.lines().count { it.isNotBlank() }
-        val date = formatEditedDate(context, state.updatedAt)
-        if (date.isEmpty()) "$lines lines" else "$date · $lines ${if (lines == 1) "line" else "lines"}"
-    }
+    val metaLine = remember(state.updatedAt) { formatEditedDate(context, state.updatedAt) }
+    // Where the title sits on screen, so the bar can take its name once the title scrolls under it.
+    var titleBottomPx by remember { mutableStateOf(Float.MAX_VALUE) }
+    val density = LocalDensity.current
     var initialized by remember { mutableStateOf(false) }
     LaunchedEffect(state.loaded) {
         if (state.loaded && !initialized) {
@@ -206,6 +208,8 @@ fun EditorScreen(
     }
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val barHeight = statusTop + 60.dp
+    val titleScrolledUp by remember { derivedStateOf { titleBottomPx < with(density) { barHeight.toPx() } } }
 
     ProvideGlass {
         Box(Modifier.fillMaxSize().background(colors.background)) {
@@ -217,7 +221,7 @@ fun EditorScreen(
                     .background(colors.background)
                     .imePadding()
                     .verticalScroll(scroll)
-                    .padding(top = statusTop + 60.dp),
+                    .padding(top = statusTop + 52.dp),
             ) {
                 // Header: a large editable title, then the date and the note's size.
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -231,6 +235,7 @@ fun EditorScreen(
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onGloballyPositioned { titleBottomPx = it.boundsInRoot().bottom }
                             .onFocusChanged { focus ->
                                 if (titleFocused && !focus.isFocused) viewModel.rename(titleField.text)
                                 titleFocused = focus.isFocused
@@ -266,15 +271,19 @@ fun EditorScreen(
             }
 
             // Top: scroll-edge fade + floating glass controls.
-            // Frosted strip behind the title bar: note text blurs as it scrolls under it.
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(statusTop + 64.dp)
-                    .glassBlur(),
-            )
-            ScrollEdgeFade(top = true, height = statusTop + 64.dp, color = colors.background, modifier = Modifier.align(Alignment.TopCenter))
+            // Frosted strip behind the title bar, shown only once the title has scrolled under it
+            // so the text beneath stays readable. Otherwise the page is left unblurred.
+            AnimatedVisibility(
+                visible = titleScrolledUp,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Box(Modifier.fillMaxWidth().height(statusTop + 64.dp)) {
+                    Box(Modifier.fillMaxSize().glassBlur())
+                    ScrollEdgeFade(top = true, height = statusTop + 64.dp, color = colors.background, modifier = Modifier.align(Alignment.TopCenter))
+                }
+            }
             Row(
                 Modifier
                     .align(Alignment.TopCenter)
@@ -285,7 +294,18 @@ fun EditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack)
-                Spacer(Modifier.weight(1f))
+                // Once the big title scrolls under the bar, its name takes the bar's centre.
+                Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    AnimatedVisibility(visible = titleScrolledUp, enter = fadeIn(), exit = fadeOut()) {
+                        Text(
+                            state.title.ifEmpty { UNTITLED },
+                            style = IosType.headline,
+                            color = colors.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 if (imeVisible) {
                     GlassPrimaryButton(Icons.Rounded.Check, "Done", onClick = { focusManager.clearFocus() }, size = 44.dp)
                 } else {
@@ -504,7 +524,7 @@ private class NoteHighlighter(
             val lineEnd = raw.indexOf('\n', lineStart).let { if (it < 0) raw.length else it }
             cachedAnswers[lineIndex]?.let { answer ->
                 val eq = raw.lastIndexOf('=', lineEnd - 1)
-                if (eq >= lineStart) inserts += (eq + 1) to answer
+                if (eq >= lineStart) inserts += (eq + 1) to " $answer"
             }
             lineStart = lineEnd + 1
             lineIndex++

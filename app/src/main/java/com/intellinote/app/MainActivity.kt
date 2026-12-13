@@ -14,8 +14,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -32,12 +34,16 @@ import com.intellinote.app.ui.settings.SettingsScreen
 import com.intellinote.app.ui.settings.SettingsViewModel
 import com.intellinote.app.ui.theme.IntelliNoteTheme
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 private const val PUSH_MS = 380
 private val IosEase = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+
+/** How often an open app looks for a newer release. */
+private const val UPDATE_CHECK_EVERY_MS = 60L * 60 * 1000
 
 class MainActivity : ComponentActivity() {
 
@@ -72,8 +78,16 @@ class MainActivity : ComponentActivity() {
         // Look for a newer release each time the app comes forward (throttled to every few hours).
         // Debug builds have their own package id, so an update would install beside them: skip.
         if (BuildConfig.DEBUG) return
+        // Checks now, then about hourly for as long as the app stays in the foreground.
         lifecycleScope.launch {
-            if (container.settingsRepository.settings.first().autoCheckUpdates) container.updateRepository.checkIfStale()
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    if (container.settingsRepository.settings.first().autoCheckUpdates) {
+                        container.updateRepository.checkIfStale(maxAgeMillis = UPDATE_CHECK_EVERY_MS)
+                    }
+                    delay(UPDATE_CHECK_EVERY_MS)
+                }
+            }
         }
     }
 
