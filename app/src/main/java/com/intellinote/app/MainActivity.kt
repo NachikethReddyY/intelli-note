@@ -67,6 +67,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Look for a newer release each time the app comes forward (throttled to every few hours).
+        // Debug builds have their own package id, so an update would install beside them: skip.
+        if (BuildConfig.DEBUG) return
+        lifecycleScope.launch {
+            if (container.settingsRepository.settings.first().autoCheckUpdates) container.updateRepository.checkIfStale()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
@@ -102,8 +112,12 @@ class MainActivity : ComponentActivity() {
         ) {
             composable("home") {
                 val vm: HomeViewModel = viewModel(factory = HomeViewModel.factory(c.padRepository))
+                val update by c.updateRepository.state.collectAsStateWithLifecycle()
                 HomeScreen(
                     viewModel = vm,
+                    update = update,
+                    onUpdate = c.updateRepository::update,
+                    onDismissUpdate = c.updateRepository::dismiss,
                     onOpenPad = { nav.openPad(it, newPad = false) },
                     onNewPad = { scope.launch { nav.openPad(vm.createPad(), newPad = true) } },
                     onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } },
@@ -138,7 +152,7 @@ class MainActivity : ComponentActivity() {
             }
             composable("settings") {
                 val vm: SettingsViewModel = viewModel(
-                    factory = SettingsViewModel.factory(c.settingsRepository, c.ratesRepository),
+                    factory = SettingsViewModel.factory(c.settingsRepository, c.ratesRepository, c.updateRepository),
                 )
                 SettingsScreen(viewModel = vm, onBack = { nav.popBackStack() })
             }

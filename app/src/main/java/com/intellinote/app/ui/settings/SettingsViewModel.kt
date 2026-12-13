@@ -11,6 +11,8 @@ import com.intellinote.app.settings.AppSettings
 import com.intellinote.app.settings.NoteFont
 import com.intellinote.app.settings.SettingsRepository
 import com.intellinote.app.settings.ThemeMode
+import com.intellinote.app.update.UpdateRepository
+import com.intellinote.app.update.UpdateState
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -19,7 +21,19 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val settingsRepo: SettingsRepository,
     private val ratesRepo: RatesRepository,
+    private val updateRepo: UpdateRepository,
 ) : ViewModel() {
+
+    val update: StateFlow<UpdateState> = updateRepo.state
+    val installedVersion: String get() = updateRepo.installedVersion
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setAutoCheckUpdates(enabled) }
+    }
+
+    fun checkForUpdates() = updateRepo.check()
+
+    fun installUpdate() = updateRepo.update()
 
     val settings: StateFlow<AppSettings> = settingsRepo.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
@@ -55,9 +69,13 @@ class SettingsViewModel(
     }
 
     companion object {
-        fun factory(settingsRepo: SettingsRepository, ratesRepo: RatesRepository): ViewModelProvider.Factory =
+        fun factory(
+            settingsRepo: SettingsRepository,
+            ratesRepo: RatesRepository,
+            updateRepo: UpdateRepository,
+        ): ViewModelProvider.Factory =
             viewModelFactory {
-                initializer { SettingsViewModel(settingsRepo, ratesRepo) }
+                initializer { SettingsViewModel(settingsRepo, ratesRepo, updateRepo) }
             }
     }
 }

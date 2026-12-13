@@ -51,6 +51,10 @@ time in Tokyo                    Sun 19:00 JST
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+- **In-app updates.** The app checks GitHub releases (at most every 6 hours, or on demand in
+  Settings → Software Update), shows an *Update Available* card, downloads the APK and hands it to
+  Android's installer, which asks you to confirm.
+
 ## Build
 
 Requires JDK 17+ and the Android SDK (platform 35).

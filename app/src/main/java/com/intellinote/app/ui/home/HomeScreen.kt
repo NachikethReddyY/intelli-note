@@ -96,6 +96,8 @@ import com.intellinote.app.ui.components.IosSectionHeader
 import com.intellinote.app.ui.components.ProvideGlass
 import com.intellinote.app.ui.components.ScrollEdgeFade
 import com.intellinote.app.ui.components.SquareAndPencil
+import com.intellinote.app.ui.components.UpdateBanner
+import com.intellinote.app.update.UpdateState
 import com.intellinote.app.ui.components.glass
 import com.intellinote.app.ui.components.glassSource
 import com.intellinote.app.ui.components.highlight
@@ -118,6 +120,9 @@ fun HomeScreen(
     onOpenPad: (Long) -> Unit,
     onNewPad: () -> Unit,
     onOpenSettings: () -> Unit,
+    update: UpdateState = UpdateState(),
+    onUpdate: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
 ) {
     val colors = IntelliNoteTheme.colors
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -192,6 +197,16 @@ fun HomeScreen(
                     ),
                 ) {
                     item(key = "title") { TitleRow(total) }
+                    if (update.available != null && !update.dismissed && !searching) {
+                        item(key = "update") {
+                            UpdateBanner(
+                                state = update,
+                                onUpdate = onUpdate,
+                                onDismiss = onDismissUpdate,
+                                modifier = Modifier.padding(top = 8.dp).animateItem(),
+                            )
+                        }
+                    }
 
                     if (searching) {
                         if (pads.isNotEmpty()) {

@@ -63,6 +63,10 @@ import com.intellinote.app.settings.NoteFont
 import com.intellinote.app.settings.ThemeMode
 import com.intellinote.app.ui.common.relativeTime
 import com.intellinote.app.ui.components.Hairline
+import com.intellinote.app.ui.components.UpdateButton
+import com.intellinote.app.ui.components.updateStatusLine
+import com.intellinote.app.update.UpdateState
+import androidx.compose.material.icons.rounded.SystemUpdate
 import com.intellinote.app.ui.components.Ios
 import com.intellinote.app.ui.components.IosInsetGroup
 import com.intellinote.app.ui.components.IosLargeTitle
@@ -117,6 +121,7 @@ fun SettingsScreen(
     val colors = IntelliNoteTheme.colors
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val rates by viewModel.rates.collectAsStateWithLifecycle()
+    val update by viewModel.update.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val thresholdPx = with(density) { 40.dp.toPx() }
@@ -249,6 +254,27 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+
+                    // Software Update
+                    item { IosSectionHeader("Software Update") }
+                    item {
+                        UpdateGroup(
+                            update = update,
+                            installedVersion = viewModel.installedVersion,
+                            autoCheck = settings.autoCheckUpdates,
+                            onAutoCheck = viewModel::setAutoCheckUpdates,
+                            onCheck = viewModel::checkForUpdates,
+                            onUpdate = viewModel::installUpdate,
+                        )
+                    }
+                    item {
+                        Text(
+                            text = update.error ?: "New versions come from the app's GitHub releases. Android asks you to confirm each update.",
+                            style = IosType.footnote,
+                            color = if (update.error != null) colors.red else colors.secondaryLabel,
+                            modifier = Modifier.padding(start = Ios.Margin * 2, end = Ios.Margin * 2, top = 7.dp),
+                        )
                     }
 
                     // About
@@ -610,3 +636,62 @@ private fun SpecimenRow(family: String, role: String, sample: String, style: and
         if (showSeparator) Hairline(Modifier.padding(start = 16.dp))
     }
 }
+
+
+// region Software Update
+
+@Composable
+private fun UpdateGroup(
+    update: UpdateState,
+    installedVersion: String,
+    autoCheck: Boolean,
+    onAutoCheck: (Boolean) -> Unit,
+    onCheck: () -> Unit,
+    onUpdate: () -> Unit,
+) {
+    val colors = IntelliNoteTheme.colors
+    IosInsetGroup {
+        IosRow(
+            title = "Check Automatically",
+            icon = Icons.Rounded.SystemUpdate,
+            iconBackground = colors.gray,
+            onClick = { onAutoCheck(!autoCheck) },
+            trailing = { IosSwitch(checked = autoCheck, onCheckedChange = onAutoCheck) },
+        )
+        val available = update.available
+        if (available != null) {
+            IosRow(
+                title = "IntelliNote ${available.version}",
+                subtitle = updateStatusLine(update).takeIf { update.progress != null || update.downloaded != null }
+                    ?: "Installed: $installedVersion",
+                showSeparator = false,
+                trailing = { UpdateButton(update, onUpdate) },
+            )
+        } else {
+            IosRow(
+                title = "Installed Version",
+                subtitle = when {
+                    update.checking -> "Checking for updates…"
+                    update.upToDate -> "IntelliNote is up to date"
+                    else -> update.lastCheckedMillis?.let { "Last checked ${relativeTime(it).let { r -> if (r == "Just now" || r == "Yesterday") r.lowercase() else r }}" }
+                },
+                showSeparator = false,
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(installedVersion, style = com.intellinote.app.ui.theme.Typo.code, color = colors.secondaryLabel)
+                        Spacer(Modifier.width(12.dp))
+                        if (update.checking) {
+                            CircularProgressIndicator(Modifier.size(16.dp), color = colors.secondaryLabel, strokeWidth = 2.dp)
+                        } else {
+                            IosPressable(onClick = onCheck, contentDescription = "Check for updates") {
+                                Text("Check", style = IosType.body, color = colors.tint)
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+// endregion
