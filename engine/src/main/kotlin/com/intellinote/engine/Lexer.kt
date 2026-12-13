@@ -8,28 +8,36 @@ internal sealed class Token {
     data class Sym(val s: String) : Token()
 }
 
+/** A token together with the half-open character range `[start, end)` it was read from. */
+internal data class SpannedToken(val token: Token, val start: Int, val end: Int)
+
 internal object Lexer {
     private const val CURRENCY_CHARS = "$€£¥₹₩₽₺₪₫₱฿₴₦₵¢"
 
     private fun isWordStart(c: Char) = c.isLetter() || c == '_' || c == '°' || c == 'µ'
     private fun isWordPart(c: Char) = c.isLetterOrDigit() || c == '_' || c == '²' || c == '³' || c == '°'
 
-    fun tokenize(input: String): List<Token> {
-        val out = ArrayList<Token>()
+    fun tokenize(input: String): List<Token> = tokenizeSpans(input).map { it.token }
+
+    fun tokenizeSpans(input: String): List<SpannedToken> {
+        val out = ArrayList<SpannedToken>()
         var i = 0
         val n = input.length
         while (i < n) {
             val c = input[i]
+            val start = i
             when {
                 c.isWhitespace() -> i++
                 c.isDigit() || (c == '.' && i + 1 < n && input[i + 1].isDigit()) -> {
-                    i = readNumber(input, i, out)
+                    val (num, end) = readNumber(input, i)
+                    out += SpannedToken(num, start, end)
+                    i = end
                 }
                 CURRENCY_CHARS.indexOf(c) >= 0 -> {
-                    out += Token.Word(c.toString()); i++
+                    i++
+                    out += SpannedToken(Token.Word(c.toString()), start, i)
                 }
                 isWordStart(c) -> {
-                    val start = i
                     i++
                     while (i < n && isWordPart(input[i])) i++
                     var word = input.substring(start, i)
@@ -37,13 +45,13 @@ internal object Lexer {
                     if (i < n && (input[i] == '$' || input[i] == '¥') && word.length <= 3 && word.all { it.isUpperCase() }) {
                         word += input[i]; i++
                     }
-                    out += Token.Word(word)
+                    out += SpannedToken(Token.Word(word), start, i)
                 }
                 else -> {
                     val two = if (i + 1 < n) input.substring(i, i + 2) else ""
                     when (two) {
-                        "**" -> { out += Token.Sym("^"); i += 2 }
-                        "<<", ">>" -> { out += Token.Sym(two); i += 2 }
+                        "**" -> { i += 2; out += SpannedToken(Token.Sym("^"), start, i) }
+                        "<<", ">>" -> { i += 2; out += SpannedToken(Token.Sym(two), start, i) }
                         else -> {
                             val s = when (c) {
                                 '×', '·', '∙' -> "*"
@@ -51,7 +59,8 @@ internal object Lexer {
                                 '−', '–', '—' -> "-"
                                 else -> c.toString()
                             }
-                            out += Token.Sym(s); i++
+                            i++
+                            out += SpannedToken(Token.Sym(s), start, i)
                         }
                     }
                 }
@@ -60,7 +69,8 @@ internal object Lexer {
         return out
     }
 
-    private fun readNumber(s: String, start: Int, out: MutableList<Token>): Int {
+    /** Reads a number starting at [start]; returns the token and the index just past it. */
+    private fun readNumber(s: String, start: Int): Pair<Token.Num, Int> {
         val n = s.length
         // Radix prefixes
         if (s[start] == '0' && start + 2 <= n - 1) {
@@ -71,8 +81,7 @@ internal object Lexer {
                 while (j < n && (Character.digit(s[j], radix) >= 0 || s[j] == '_')) j++
                 val digits = s.substring(start + 2, j).replace("_", "")
                 if (digits.isNotEmpty() && (j >= n || !s[j].isLetterOrDigit())) {
-                    out += Token.Num(java.lang.Long.parseUnsignedLong(digits, radix).toDouble(), s.substring(start, j))
-                    return j
+                    return Token.Num(java.lang.Long.parseUnsignedLong(digits, radix).toDouble(), s.substring(start, j)) to j
                 }
             }
         }
@@ -113,7 +122,6 @@ internal object Lexer {
                 }
             }
         }
-        out += Token.Num(sb.toString().toDouble(), s.substring(start, i))
-        return i
+        return Token.Num(sb.toString().toDouble(), s.substring(start, i)) to i
     }
 }

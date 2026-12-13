@@ -95,3 +95,6 @@ val EditorTextStyle = IosType.body.copy(lineHeight = 28.sp)
 
 /** Results are code-like: Geist Mono on the editor's line metrics so they share its baseline. */
 val ResultTextStyle = EditorTextStyle.copy(fontFamily = GeistMono, fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp, fontFeatureSettings = "tnum")
+
+/** Side-column totals: Geist Pixel, a step larger than the body so each total reads as a readout. */
+val ResultPixelStyle = EditorTextStyle.copy(fontFamily = GeistPixel, fontSize = 17.sp, letterSpacing = 0.sp)

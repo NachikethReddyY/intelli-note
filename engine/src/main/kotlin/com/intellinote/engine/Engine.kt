@@ -28,30 +28,197 @@ class Engine(
 
     fun evaluateLines(lines: List<String>): List<LineResult> {
         val ctx = DocContext()
-        val results = ArrayList<LineResult>(lines.size)
-        for (raw in lines) {
-            val r = evaluateLine(raw, ctx)
-            results += r
-            when (r.kind) {
-                LineKind.EMPTY, LineKind.HEADER -> { ctx.block.clear() }
-                LineKind.RESULT, LineKind.ASSIGNMENT -> {
-                    ctx.prev = r.value
-                    r.value?.let { ctx.block += it }
-                }
-                else -> Unit
+        return lines.map { raw -> evaluateLine(raw, ctx).also { applyToContext(it, ctx) } }
+    }
+
+    /** Folds one evaluated line into the document state that later lines can see. */
+    private fun applyToContext(r: LineResult, ctx: DocContext) {
+        when (r.kind) {
+            LineKind.EMPTY, LineKind.HEADER -> {
+                // A blank line or heading closes the current section and keeps its total.
+                if (ctx.block.isNotEmpty()) ctx.sections += sum(ctx.block)
+                ctx.block.clear()
             }
+            LineKind.RESULT, LineKind.ASSIGNMENT -> {
+                ctx.prev = r.value
+                r.value?.let { ctx.block += it }
+            }
+            else -> Unit
         }
-        return results
+    }
+
+    /**
+     * Completions for the cursor at [cursor]. After a trailing `=` it offers the totals and `prev`;
+     * a partly typed name offers the names this note has defined, plus `grand total`, `total` and `prev`.
+     */
+    fun suggest(document: String, cursor: Int): List<Suggestion> {
+        val c = cursor.coerceIn(0, document.length)
+        val lineStart = document.lastIndexOf('\n', c - 1) + 1
+        val before = document.substring(lineStart, c)
+        val earlier = if (lineStart == 0) emptyList() else document.substring(0, lineStart - 1).split('\n')
+        val ctx = DocContext()
+        for (raw in earlier) applyToContext(evaluateLine(raw, ctx), ctx)
+
+        val out = ArrayList<Suggestion>()
+        if (before.trimEnd().endsWith("=")) {
+            val pad = if (before.endsWith(" ")) "" else " "
+            for (name in listOf("grand total", "total", "prev")) {
+                val preview = valueOf(name, ctx)?.let { formatter.format(it) } ?: continue
+                out += Suggestion(pad + name, c, preview)
+            }
+            return out
+        }
+
+        // The phrase being typed, e.g. "gr" or "Grand To", up to the cursor.
+        val word = before.takeLastWhile { it.isLetter() || it == ' ' }.trimStart()
+        if (word.isEmpty()) return out
+        val names = LinkedHashSet<String>().apply { addAll(ctx.labels.values); addAll(listOf("grand total", "total", "prev")) }
+        for (name in names) {
+            if (name.length <= word.length || !name.startsWith(word, ignoreCase = true)) continue
+            val preview = valueOf(name.lowercase(), ctx)?.let { formatter.format(it) }
+            out += Suggestion(name, c - word.length, preview)
+        }
+        return out
+    }
+
+    /** Current value of a name as the note would see it, or null if it is not set. */
+    private fun valueOf(name: String, ctx: DocContext): Value? = when (name) {
+        "grand total" -> ctx.sections.takeIf { it.isNotEmpty() }?.let { sum(it) }
+        "total" -> ctx.block.takeIf { it.isNotEmpty() }?.let { sum(it) }
+        "prev" -> ctx.prev
+        else -> ctx.variables[name]
     }
 
     /** Evaluate one standalone expression (no document context). */
     fun evaluateExpression(expr: String): LineResult = evaluateLine(expr, DocContext())
 
+    /**
+     * Classifies the text of [document] for syntax colouring. Follows the evaluator's rules, so a
+     * word counts as a variable only after an earlier line has assigned it. Spans are sorted by
+     * position and never overlap.
+     */
+    fun highlight(document: String): List<SyntaxSpan> {
+        val lines = document.split('\n')
+        val kinds = evaluateLines(lines).map { it.kind }
+        val spans = ArrayList<SyntaxSpan>()
+        val defined = HashSet<String>()
+        var base = 0
+        for ((i, raw) in lines.withIndex()) {
+            highlightLine(raw, base, kinds[i] == LineKind.ASSIGNMENT, defined, spans)
+            base += raw.length + 1
+        }
+        return spans.sortedBy { it.start }
+    }
+
+    private fun highlightLine(raw: String, base: Int, assigned: Boolean, defined: MutableSet<String>, out: MutableList<SyntaxSpan>) {
+        val lead = raw.indexOfFirst { !it.isWhitespace() }
+        if (lead < 0) return
+        val content = raw.substring(lead, raw.indexOfLast { !it.isWhitespace() } + 1)
+        val at = base + lead
+        if (content.startsWith("#")) { out += SyntaxSpan(at, at + content.length, SyntaxRole.HEADER); return }
+        if (content.startsWith("//")) { out += SyntaxSpan(at, at + content.length, SyntaxRole.COMMENT); return }
+
+        // Trailing comment, then "Label:" — mirrors evaluateLine.
+        var segEnd = content.length
+        val slash = content.indexOf("//")
+        if (slash > 0) {
+            out += SyntaxSpan(at + slash, at + content.length, SyntaxRole.COMMENT)
+            segEnd = content.substring(0, slash).trimEnd().length
+        }
+        var segStart = 0
+        val colon = content.indexOf(':')
+        if (colon in 1 until segEnd) {
+            val label = content.substring(0, colon)
+            if (label.any { it.isLetter() } && !label.contains('=')) {
+                out += SyntaxSpan(at, at + colon + 1, SyntaxRole.LABEL)
+                segStart = colon + 1
+                while (segStart < segEnd && content[segStart].isWhitespace()) segStart++
+            }
+        }
+
+        val spanned = try {
+            Lexer.tokenizeSpans(content.substring(segStart, segEnd))
+        } catch (_: Exception) {
+            return
+        }
+        val toks = spanned.map { it.token }
+        val origin = at + segStart
+        // Words before the "=" name the variable being assigned (one or more words).
+        val eq = toks.indexOf(Token.Sym("="))
+        val defEnd = if (assigned && eq >= 1 && toks.subList(0, eq).all { it is Token.Word }) eq else 0
+        val assignName = if (defEnd > 0) toks.subList(0, defEnd).joinToString(" ") { (it as Token.Word).lower } else null
+
+        var k = 0
+        while (k < toks.size) {
+            val s = origin + spanned[k].start
+            val e = origin + spanned[k].end
+            var step = 1
+            when (val tok = toks[k]) {
+                is Token.Num -> out += SyntaxSpan(s, e, SyntaxRole.NUMBER)
+                is Token.Sym -> out += SyntaxSpan(s, e, SyntaxRole.OPERATOR)
+                is Token.Word -> {
+                    val w = tok.lower
+                    val nextIsTotal = (toks.getOrNull(k + 1) as? Token.Word)?.lower == "total"
+                    val role: SyntaxRole? = when {
+                        k < defEnd -> SyntaxRole.DEFINITION
+                        w in TOTAL_WORDS -> SyntaxRole.TOTAL
+                        w == "grand" && nextIsTotal -> SyntaxRole.TOTAL
+                        w in defined -> SyntaxRole.VARIABLE
+                        w == "x" -> SyntaxRole.OPERATOR // "3 x 4" → multiplication
+                        w in KEYWORD_WORDS -> SyntaxRole.KEYWORD
+                        w in CONSTANTS -> SyntaxRole.CONSTANT
+                        FUNCTIONS.containsKey(w) -> SyntaxRole.FUNCTION
+                        else -> null
+                    }
+                    if (role != null) {
+                        out += SyntaxSpan(s, e, role)
+                    } else {
+                        // Longest unit name starting here, possibly several words ("square feet").
+                        step = unitWordCount(toks, k)
+                        if (step > 0) {
+                            out += SyntaxSpan(s, origin + spanned[k + step - 1].end, SyntaxRole.UNIT)
+                        } else {
+                            step = 1
+                        }
+                    }
+                }
+            }
+            k += step
+        }
+        if (assignName != null) defined += assignName
+    }
+
+    /** Number of tokens, from [start], that form the longest unit name; 0 if none. Mirrors matchUnit. */
+    private fun unitWordCount(toks: List<Token>, start: Int): Int {
+        val maxTokens = registry.maxWords * 2 + 1
+        var best = 0
+        val sb = StringBuilder()
+        var i = 0
+        while (i < maxTokens && start + i < toks.size) {
+            when (val tok = toks[start + i]) {
+                is Token.Word -> {
+                    if (i == 0 && tok.lower in NON_UNIT_WORDS) return 0
+                    if (sb.isNotEmpty() && !sb.endsWith("/")) sb.append(' ')
+                    sb.append(tok.text)
+                }
+                is Token.Sym -> if (tok.s == "/" && sb.isNotEmpty()) sb.append('/') else break
+                else -> break
+            }
+            i++
+            if (!sb.endsWith("/") && registry.lookup(sb.toString()) != null) best = i
+        }
+        return best
+    }
+
     // ------------------------------------------------------------------------------------------
 
     private class DocContext {
         val variables = HashMap<String, Value>()
+        /** Display spelling of each variable name, keyed by its lower-case form. */
+        val labels = LinkedHashMap<String, String>()
         var prev: Value? = null
+        /** Totals of the blocks already closed by a blank line or heading. */
+        val sections = ArrayList<Value>()
         val block = ArrayList<Value>()
     }
 
@@ -117,14 +284,18 @@ class Engine(
 
     private fun run(tokens: List<Token>, ctx: DocContext): LineResult {
         val parser = Parser(tokens, ctx)
-        // assignment
-        if (tokens.size >= 3 && tokens[0] is Token.Word && tokens[1] == Token.Sym("=")) {
-            val name = (tokens[0] as Token.Word).lower
-            if (name in RESERVED || FUNCTIONS.containsKey(name) || name in CONSTANTS) throw CalcException("Reserved name")
-            parser.pos = 2
+        // assignment: one or more words, then "=" — "Cab = …", "Grand Total = …"
+        val eq = tokens.indexOf(Token.Sym("="))
+        if (eq >= 1 && tokens.subList(0, eq).all { it is Token.Word }) {
+            val words = tokens.subList(0, eq).map { it as Token.Word }
+            val name = words.joinToString(" ") { it.lower }
+            if (words.size == 1 && (name in RESERVED || FUNCTIONS.containsKey(name) || name in CONSTANTS)) throw CalcException("Reserved name")
+            if (words.any { it.lower in CONVERSION_WORDS }) throw CalcException("Reserved name")
+            parser.pos = eq + 1
             val v = parser.parseLine()
             parser.expectEnd()
             ctx.variables[name] = v
+            ctx.labels[name] = words.joinToString(" ") { it.text }
             return LineResult(LineKind.ASSIGNMENT, display = formatter.format(v), value = v)
         }
         val v = parser.parseLine()
@@ -387,7 +558,19 @@ class Engine(
             }
         }
 
+        /** A multi-word variable such as "grand total" if one is defined at [pos]; advances past it. */
+        private fun multiWordVariable(): Value? {
+            for (n in 3 downTo 2) {
+                val words = t.drop(pos).take(n)
+                if (words.size < n || words.any { it !is Token.Word }) continue
+                val name = words.joinToString(" ") { (it as Token.Word).lower }
+                ctx.variables[name]?.let { pos += n; return it }
+            }
+            return null
+        }
+
         private fun parseWordPrimary(tok: Token.Word): Value {
+            multiWordVariable()?.let { return it }
             val w = tok.lower
             // currency prefix: $5, € 3, USD 20
             val save = pos
@@ -409,6 +592,11 @@ class Engine(
                 "phi", "φ" -> return Quantity((1 + Math.sqrt(5.0)) / 2)
                 "prev", "previous", "ans", "last" -> return ctx.prev ?: throw CalcException("No previous result")
                 "sum", "total" -> return sum(ctx.block)
+                "grand" -> {
+                    if (peekWord() != "total") throw CalcException("Unknown word ${tok.text}")
+                    pos++
+                    return sum(ctx.sections)
+                }
                 "avg", "average", "mean" -> {
                     if (ctx.block.isEmpty()) throw CalcException("Nothing to average")
                     val s = sum(ctx.block)
@@ -689,7 +877,15 @@ class Engine(
             "x", "mod", "over", "per", "with", "without", "xor", "and", "a")
 
         private val RESERVED = CONSTANTS + NON_UNIT_WORDS + CONVERSION_WORDS +
-            setOf("hex", "binary", "octal", "sci", "scientific", "decimal", "percent")
+            setOf("hex", "binary", "octal", "sci", "scientific", "decimal", "percent", "grand")
+
+        private val TOTAL_WORDS = setOf("sum", "total", "avg", "average", "mean")
+
+        /** Words that shape a calculation rather than name a value, for syntax colouring. */
+        private val KEYWORD_WORDS = NON_UNIT_WORDS + CONVERSION_WORDS + SCALE_WORDS.keys + SCALES.keys +
+            setOf("plus", "minus", "times", "mul", "add", "subtract", "with", "without", "multiplied", "divided",
+                "divide", "by", "over", "per", "mod", "xor", "percent", "percentage", "hex", "hexadecimal",
+                "binary", "bin", "octal", "oct", "decimal", "dec", "sci", "scientific", "exponential")
 
         private val TRIG = setOf("sin", "cos", "tan")
 

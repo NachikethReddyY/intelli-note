@@ -34,6 +34,12 @@ interface PadDao {
     @Query("UPDATE pads SET body = :body, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateBody(id: Long, body: String, updatedAt: Long)
 
+    @Query("UPDATE pads SET name = :name, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateName(id: Long, name: String, updatedAt: Long)
+
+    @Query("SELECT name FROM pads WHERE deletedAt IS NULL AND name LIKE 'Untitled Note%'")
+    suspend fun untitledNames(): List<String>
+
     @Query("UPDATE pads SET pinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Long, pinned: Boolean)
 

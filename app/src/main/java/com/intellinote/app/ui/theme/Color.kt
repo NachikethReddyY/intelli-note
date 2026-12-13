@@ -42,12 +42,52 @@ data class ExtendedColors(
     val keyboard: Color,
     val key: Color,
     val dark: Boolean,
+    /** Code-style colours for the note editor (numbers, units, variables, …). */
+    val syntax: SyntaxPalette,
 ) {
     // Roles used by the editor
     val result: Color get() = tint
     val header: Color get() = label
     val comment: Color get() = secondaryLabel
 }
+
+/** Syntax colours for calculation lines, modelled on the system colours above. */
+@Immutable
+data class SyntaxPalette(
+    val number: Color,
+    val operator: Color,
+    val variable: Color,
+    val unit: Color,
+    val function: Color,
+    val keyword: Color,
+    val total: Color,
+    val constant: Color,
+    val error: Color,
+)
+
+internal val LightSyntax = SyntaxPalette(
+    number = Color(0xFFFF9500),
+    operator = Color(0xFFAF52DE),
+    variable = Color(0xFF1C9CB0),
+    unit = Color(0xFF248A3D),
+    function = Color(0xFF5856D6),
+    keyword = Color(0xFFD70F4B),
+    total = Color(0xFFD70F4B),
+    constant = Color(0xFF9A6B2F),
+    error = Color(0xFFFF3B30),
+)
+
+internal val DarkSyntax = SyntaxPalette(
+    number = Color(0xFFFF9F0A),
+    operator = Color(0xFFBF5AF2),
+    variable = Color(0xFF40C8E0),
+    unit = Color(0xFF30D158),
+    function = Color(0xFF7D7AFF),
+    keyword = Color(0xFFFF375F),
+    total = Color(0xFFFF375F),
+    constant = Color(0xFFD4A574),
+    error = Color(0xFFFF453A),
+)
 
 internal val LightPalette = ExtendedColors(
     background = Color(0xFFFFFFFF),
@@ -71,6 +111,7 @@ internal val LightPalette = ExtendedColors(
     keyboard = Color(0xFFD1D3D9),
     key = Color(0xFFFFFFFF),
     dark = false,
+    syntax = LightSyntax,
 )
 
 internal val DarkPalette = ExtendedColors(
@@ -95,6 +136,7 @@ internal val DarkPalette = ExtendedColors(
     keyboard = Color(0xFF2B2B2D),
     key = Color(0xFF4A4A4D),
     dark = true,
+    syntax = DarkSyntax,
 )
 
 val LocalExtendedColors: ProvidableCompositionLocal<ExtendedColors> = staticCompositionLocalOf { LightPalette }
