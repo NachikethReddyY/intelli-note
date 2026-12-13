@@ -1,3 +1,4 @@
 <resources>
-    <color name="paper">#FF15161A</color>
+    <color name="paper">#FF000000</color>
+    <color name="ink">#FFFFFFFF</color>
 </resources>

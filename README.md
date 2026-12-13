@@ -1,0 +1,66 @@
+# Intelli Note
+
+**Notes that can do math.** An Android notes app where every line is also a calculator,
+inspired by [Numi](https://numi.app) and designed to Apple's Human Interface Guidelines.
+
+```
+# Trip to Lisbon
+Flights: $420 × 2                      $840.00
+Hotel: €95 × 4                         €380.00
+Total in USD                         $1,286.71
+rent = 1450                              1,450
+5 km in miles                         3.107 mi
+today + 3 weeks                 Sun 3 Jan 2027
+time in Tokyo                    Sun 19:00 JST
+```
+
+## Features
+
+- **Calculations inline.** Results appear right-aligned beside each line. Tap one to copy it.
+- **Natural language.** Supports `20% of 50`, `5% off 100`, `$30 in EUR`, `72 °F to °C`,
+  `3 GB in MB`, `10 km / 2 h`, `today + 2 weeks`, `time in Tokyo`, `255 in hex`, `sqrt 16`,
+  `5!` and `1.2 million`.
+- **Variables and totals.** `rent = 1450`, then `rent × 12`. `sum`, `avg` and `prev` work over the
+  block above.
+- **Notes first.** `# Headings`, `// comments` and `Label: 12 + 3` are supported, and prose
+  lines are left alone.
+- **Multiple pads.** Pin, duplicate, swipe to delete (with undo), and share text from any app
+  into a new pad.
+- **Full-text search.** Uses SQLite FTS4 with prefix matching and highlighted hits.
+- **Currency.** Covers 46 currencies, refreshed every 12 h from open.er-api.com. Built-in
+  rates are used when offline.
+- **Typography.** The whole Geist family ships with the app: Sans, Serif (4 styles),
+  Mono and Pixel (5 styles). You pick the note font in Settings.
+- **HIG design.** Large titles, inset grouped lists, iOS switches, segmented controls, a
+  keyboard accessory bar, push/pop transitions, and light and dark modes.
+
+## Project layout
+
+| Module    | What                                                                       |
+|-----------|----------------------------------------------------------------------------|
+| `engine/` | Pure Kotlin calculator (lexer, parser, units, currency, dates). JVM tests. |
+| `app/`    | Jetpack Compose UI, Room + FTS storage, DataStore settings.                |
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Build
+
+Requires JDK 17+ and the Android SDK (platform 35).
+
+```bash
+./gradlew :engine:test              # calculator tests
+./gradlew :app:testDebugUnitTest    # app unit + screenshot tests (Robolectric)
+./gradlew :app:assembleDebug        # debug APK → app/build/outputs/apk/debug/
+./gradlew :app:assembleRelease      # minified release APK
+```
+
+Release signing is read from `INTELLINOTE_STORE_FILE`, `INTELLINOTE_STORE_PASSWORD`,
+`INTELLINOTE_KEY_ALIAS` and `INTELLINOTE_KEY_PASSWORD` (environment variables or Gradle
+properties). Without them, the release build is signed with the debug key.
+
+Screenshot tests write PNGs to `app/build/screenshots/`.
+
+## Credits
+
+- Behaviour inspired by Numi (closed source). The engine is an independent implementation.
+- Geist fonts © Vercel, SIL Open Font License 1.1 (`app/src/main/assets/licenses/`).

@@ -91,8 +91,8 @@ class EngineTest {
         assertEquals("Mon 14 Dec 2026", calc("tomorrow"))
         assertEquals("1 day", calc("tomorrow - today"))
         assertEquals("Wed 13 Jan 2027", calc("today + 1 month"))
-        assertEquals("19:00, Sun 13 Dec (JST)", calc("now in Tokyo"))
-        assertEquals("19:00, Sun 13 Dec (JST)", calc("time in Tokyo"))
+        assertEquals("Sun 19:00 JST", calc("now in Tokyo"))
+        assertEquals("Sun 19:00 JST", calc("time in Tokyo"))
     }
 
     @Test fun documentFeatures() {

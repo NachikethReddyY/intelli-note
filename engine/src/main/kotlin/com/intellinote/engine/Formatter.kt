@@ -94,12 +94,12 @@ data class Formatter(
 
     fun formatDate(v: DateTimeValue): String {
         val pattern = when {
-            v.showZone -> "HH:mm, EEE d MMM"
+            v.showZone -> "EEE HH:mm"
             v.hasTime -> "EEE d MMM yyyy, HH:mm"
             else -> "EEE d MMM yyyy"
         }
         val s = v.dateTime.format(DateTimeFormatter.ofPattern(pattern, locale))
-        return if (v.showZone) "$s (${v.dateTime.format(DateTimeFormatter.ofPattern("zzz", locale))})" else s
+        return if (v.showZone) "$s ${v.dateTime.format(DateTimeFormatter.ofPattern("zzz", locale))}" else s
     }
 
     companion object {
