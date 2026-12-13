@@ -165,7 +165,9 @@ class Engine(
         val defined = HashSet<String>()
         var base = 0
         for ((i, raw) in lines.withIndex()) {
-            highlightLine(raw, base, kinds[i] == LineKind.ASSIGNMENT, defined, spans)
+            // A line with a trailing "=" ("Auto = 85 + 60 =") evaluates as a result, not an assignment,
+            // but its name is still a definition, so anything that is not an error gets the name colour.
+            highlightLine(raw, base, kinds[i] != LineKind.ERROR, defined, spans)
             base += raw.length + 1
         }
         return spans.sortedBy { it.start }
@@ -206,7 +208,9 @@ class Engine(
         val origin = at + segStart
         // Words before the "=" name the variable being assigned (one or more words).
         val eq = toks.indexOf(Token.Sym("="))
-        val defEnd = if (assigned && eq >= 1 && toks.subList(0, eq).all { it is Token.Word }) eq else 0
+        // Total words keep their total colour ("Total = 636.79" is not a definition).
+        val firstWord = (toks.firstOrNull() as? Token.Word)?.lower
+        val defEnd = if (assigned && eq >= 1 && toks.subList(0, eq).all { it is Token.Word } && firstWord !in TOTAL_WORDS) eq else 0
         val assignName = if (defEnd > 0) toks.subList(0, defEnd).joinToString(" ") { (it as Token.Word).lower } else null
 
         var k = 0
