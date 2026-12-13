@@ -112,6 +112,10 @@ import com.intellinote.app.ui.components.IosNavBar
 import com.intellinote.app.ui.components.IosPressable
 import com.intellinote.app.ui.components.IosTextButton
 import com.intellinote.app.ui.theme.EditorTextStyle
+import com.intellinote.app.ui.theme.GeistMono
+import com.intellinote.app.ui.theme.GeistSerif
+import com.intellinote.app.ui.theme.ResultTextStyle
+import com.intellinote.app.ui.theme.Typo
 import com.intellinote.app.ui.theme.ExtendedColors
 import com.intellinote.app.ui.theme.IntelliNoteTheme
 import com.intellinote.app.ui.theme.IosType
@@ -142,7 +146,8 @@ fun EditorScreen(
 
     val family = NoteFonts.resolve(settings.noteFont, settings.noteFontStyle).family
     val bodyStyle = remember(family) { EditorTextStyle.copy(fontFamily = family) }
-    val resultStyle = remember(family) { bodyStyle.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum") }
+    // Results are calculations → always Geist Mono, on the body's line metrics.
+    val resultStyle = ResultTextStyle
 
     var field by remember { mutableStateOf(TextFieldValue("")) }
     var initialized by remember { mutableStateOf(false) }
@@ -186,7 +191,7 @@ fun EditorScreen(
             ) {
                 Text(
                     formatEditedDate(context, state.updatedAt),
-                    style = IosType.footnote,
+                    style = Typo.codeSmall,
                     color = colors.secondaryLabel,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -287,7 +292,7 @@ private fun PadEditor(
     var widthPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     // Results get about a third of the width; text wraps before them so nothing overlaps.
-    val resultWidth = with(density) { (widthPx * 0.34f).toDp() }.coerceIn(92.dp, 240.dp)
+    val resultWidth = with(density) { (widthPx * 0.42f).toDp() }.coerceIn(110.dp, 280.dp)
     val highlighter = remember(colors) { NoteHighlighter(colors) }
 
     Box(
@@ -389,7 +394,7 @@ private fun ResultPill(display: String, style: TextStyle, onCopy: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Text(
             display,
-            style = style.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+            style = Typo.display,
             color = c.tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -439,7 +444,7 @@ private fun KeyboardAccessory(onInsert: (String) -> Unit) {
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(key, style = IosType.body.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium), color = c.label)
+                Text(key, style = Typo.code.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = c.label)
             }
         }
     }
@@ -472,8 +477,8 @@ private class NoteHighlighter(private val colors: ExtendedColors) : VisualTransf
                 when {
                     trimmed.startsWith("#") -> {
                         val hashes = trimmed.takeWhile { it == '#' }.length
-                        val size = if (hashes == 1) 22.sp else 19.sp
-                        addStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = size, color = colors.label), start, end)
+                        val size = if (hashes == 1) 26.sp else 21.sp
+                        addStyle(SpanStyle(fontFamily = GeistSerif, fontWeight = FontWeight.Normal, fontSize = size, letterSpacing = (-0.4).sp, color = colors.label), start, end)
                         addStyle(SpanStyle(color = colors.tertiaryLabel), start + lead, start + lead + hashes)
                     }
                     trimmed.startsWith("//") -> addStyle(SpanStyle(color = colors.secondaryLabel), start, end)

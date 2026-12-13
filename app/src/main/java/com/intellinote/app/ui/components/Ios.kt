@@ -151,13 +151,14 @@ fun IosNavBar(
 
 /** 34pt bold large title, placed as the first item of a scrolling list. */
 @Composable
-fun IosLargeTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = IosType.largeTitle,
-        color = IntelliNoteTheme.colors.label,
-        modifier = modifier.padding(start = Ios.Margin, end = Ios.Margin, top = 2.dp, bottom = 8.dp),
-    )
+fun IosLargeTitle(text: String, modifier: Modifier = Modifier, eyebrow: String? = null) {
+    Column(modifier.padding(start = Ios.Margin, end = Ios.Margin, top = 2.dp, bottom = 8.dp)) {
+        if (eyebrow != null) {
+            Text(eyebrow.uppercase(), style = com.intellinote.app.ui.theme.Typo.eyebrow, color = IntelliNoteTheme.colors.tint)
+            Spacer(Modifier.height(6.dp))
+        }
+        Text(text, style = IosType.largeTitle, color = IntelliNoteTheme.colors.label)
+    }
 }
 
 /** "‹ Notes" back button in the tint colour. */
@@ -326,7 +327,7 @@ fun IosSectionHeader(text: String, modifier: Modifier = Modifier) {
 fun IosProminentHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = IosType.title3.copy(fontWeight = FontWeight.Bold),
+        style = IosType.title3,
         color = IntelliNoteTheme.colors.label,
         modifier = modifier.padding(start = Ios.Margin + 4.dp, end = Ios.Margin, top = 22.dp, bottom = 8.dp),
     )
@@ -540,7 +541,7 @@ fun IosEmptyState(title: String, message: String, modifier: Modifier = Modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, tint = c.secondaryLabel, modifier = Modifier.size(52.dp).padding(bottom = 6.dp))
-        Text(title, style = IosType.title2, color = c.label, textAlign = TextAlign.Center)
+        Text(title, style = com.intellinote.app.ui.theme.Typo.display, color = c.label, textAlign = TextAlign.Center)
         Text(message, style = IosType.subheadline, color = c.secondaryLabel, textAlign = TextAlign.Center)
     }
 }

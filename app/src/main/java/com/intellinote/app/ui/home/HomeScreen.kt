@@ -76,6 +76,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.intellinote.app.data.Pad
 import com.intellinote.app.ui.components.GlassCircleButton
@@ -187,11 +188,11 @@ fun HomeScreen(
                         bottom = navBottom + 96.dp,
                     ),
                 ) {
-                    item(key = "title") { IosLargeTitle("Notes") }
+                    item(key = "title") { IosLargeTitle("Notes", eyebrow = "Intelli Note") }
                     item(key = "count") {
                         Text(
-                            countLabel(total),
-                            style = IosType.subheadline,
+                            countLabel(total).uppercase(),
+                            style = com.intellinote.app.ui.theme.Typo.eyebrow,
                             color = colors.secondaryLabel,
                             modifier = Modifier.padding(start = Ios.Margin, bottom = 4.dp),
                         )
@@ -454,7 +455,10 @@ private fun NoteRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val detail = buildAnnotatedString {
-                    append(rowDate(pad.updatedAt, today, is24h))
+                    // timestamps are numbers → mono
+                    withStyle(SpanStyle(fontFamily = com.intellinote.app.ui.theme.GeistMono, fontSize = 14.sp, fontFeatureSettings = "tnum")) {
+                        append(rowDate(pad.updatedAt, today, is24h))
+                    }
                     append("  ")
                     if (pad.preview.isEmpty()) {
                         withStyle(SpanStyle(color = colors.tertiaryLabel)) { append("No additional text") }

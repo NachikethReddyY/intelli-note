@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.intellinote.app.BuildConfig
 import com.intellinote.app.rates.RatesState
@@ -161,6 +162,11 @@ fun SettingsScreen(
                     }
                     item { IosSectionFooter("Geist Sans, Serif, Mono and Pixel by Vercel — bundled, works offline.") }
 
+                    // Typography — how the four families share the work
+                    item { IosSectionHeader("Typography") }
+                    item { TypographySpecimen() }
+                    item { IosSectionFooter("Serif sets headings, Sans the interface, Mono every number and expression, Pixel the moments worth a second look.") }
+
                     // Calculations
                     item { IosSectionHeader("Calculations") }
                     item {
@@ -249,7 +255,10 @@ fun SettingsScreen(
                     item { IosSectionHeader("About") }
                     item {
                         IosInsetGroup {
-                            IosRow(title = "Version", value = BuildConfig.VERSION_NAME)
+                            IosRow(
+                                title = "Version",
+                                trailing = { Text(BuildConfig.VERSION_NAME, style = com.intellinote.app.ui.theme.Typo.code, color = colors.secondaryLabel) },
+                            )
                             IosRow(title = "Inspired by", value = "Numi")
                             IosRow(title = "Fonts", value = "Geist · OFL 1.1", showSeparator = false)
                         }
@@ -378,7 +387,7 @@ private fun NoteFontGroup(
             )
             Text(
                 text = "9",
-                style = IosType.body.copy(fontFamily = chosen.family),
+                style = com.intellinote.app.ui.theme.ResultTextStyle,
                 color = colors.tint,
             )
         }
@@ -557,3 +566,47 @@ private fun SyntaxRow(code: String, description: String, showSeparator: Boolean)
 }
 
 // endregion
+
+
+@Composable
+private fun TypographySpecimen() {
+    val c = IntelliNoteTheme.colors
+    IosInsetGroup {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
+            // A tiny composed note that uses all four together.
+            Text("PIXEL · DISPLAY", style = com.intellinote.app.ui.theme.Typo.eyebrow, color = c.tint)
+            Spacer(Modifier.height(6.dp))
+            Text("Trip budget", style = IosType.title2, color = c.label)
+            Spacer(Modifier.height(4.dp))
+            Text("Flights, stay and food for four days in Lisbon.", style = IosType.callout, color = c.secondaryLabel)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("€420 + 4 × €95", style = com.intellinote.app.ui.theme.Typo.code, color = c.label, modifier = Modifier.weight(1f))
+                Text("= €800", style = com.intellinote.app.ui.theme.Typo.display, color = c.tint)
+            }
+        }
+        Hairline(Modifier.padding(start = 16.dp))
+        SpecimenRow("Serif", "Headings", "Aa", IosType.title2)
+        SpecimenRow("Sans", "Interface", "Aa", IosType.title3.copy(fontFamily = com.intellinote.app.ui.theme.GeistSans, fontWeight = FontWeight.Medium))
+        SpecimenRow("Mono", "Numbers & code", "0x1F", com.intellinote.app.ui.theme.Typo.code.copy(fontSize = 20.sp))
+        SpecimenRow("Pixel", "Display", "= 42", com.intellinote.app.ui.theme.Typo.display, showSeparator = false)
+    }
+}
+
+@Composable
+private fun SpecimenRow(family: String, role: String, sample: String, style: androidx.compose.ui.text.TextStyle, showSeparator: Boolean = true) {
+    val c = IntelliNoteTheme.colors
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Geist $family", style = IosType.body, color = c.label)
+                Text(role, style = IosType.footnote, color = c.secondaryLabel)
+            }
+            Text(sample, style = style, color = c.label)
+        }
+        if (showSeparator) Hairline(Modifier.padding(start = 16.dp))
+    }
+}

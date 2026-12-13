@@ -31,7 +31,11 @@ time in Tokyo                    Sun 19:00 JST
 - **Currency.** Covers 46 currencies, refreshed every 12 h from open.er-api.com. Built-in
   rates are used when offline.
 - **Typography.** The whole Geist family ships with the app: Sans, Serif (4 styles),
-  Mono and Pixel (5 styles). You pick the note font in Settings.
+  Mono and Pixel (5 styles). Each family has a role: **Serif** for headings (large titles,
+  section headers, `# headings`), **Sans** for the interface, **Mono** for numbers and code
+  (results, timestamps, keys), and **Pixel** for display moments (the brand mark, the live
+  result readout, empty states). Settings → Typography shows them together. You can still
+  pick the body font for notes.
 - **Liquid Glass design (iOS 26 HIG).** Controls float on blurred glass over the content.
   The search bar sits at the bottom and shrinks to a circle as you scroll. Also: soft fades
   at the screen edges, large titles, rounded inset groups, iOS switches and capsule segmented
