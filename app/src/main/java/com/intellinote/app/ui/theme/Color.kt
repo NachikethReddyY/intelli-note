@@ -63,6 +63,8 @@ data class SyntaxPalette(
     val total: Color,
     val constant: Color,
     val error: Color,
+    /** The answer shown after a trailing "=", e.g. `2+2=` → 4. */
+    val answer: Color,
 )
 
 internal val LightSyntax = SyntaxPalette(
@@ -75,6 +77,7 @@ internal val LightSyntax = SyntaxPalette(
     total = Color(0xFFD70F4B),
     constant = Color(0xFF9A6B2F),
     error = Color(0xFFFF3B30),
+    answer = Color(0xFFC79100),
 )
 
 internal val DarkSyntax = SyntaxPalette(
@@ -87,6 +90,7 @@ internal val DarkSyntax = SyntaxPalette(
     total = Color(0xFFFF375F),
     constant = Color(0xFFD4A574),
     error = Color(0xFFFF453A),
+    answer = Color(0xFFFFD60A),
 )
 
 internal val LightPalette = ExtendedColors(

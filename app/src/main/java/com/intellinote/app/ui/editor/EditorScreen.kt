@@ -38,6 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -47,17 +48,14 @@ import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Notes
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
@@ -84,7 +83,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
@@ -106,6 +107,7 @@ import com.intellinote.app.ui.components.GlassPrimaryButton
 import com.intellinote.app.ui.components.ProvideGlass
 import com.intellinote.app.ui.components.ScrollEdgeFade
 import com.intellinote.app.ui.components.glass
+import com.intellinote.app.ui.components.glassBlur
 import com.intellinote.app.ui.components.glassSource
 import com.intellinote.app.ui.components.Ios
 import com.intellinote.app.ui.components.IosBackButton
@@ -151,17 +153,29 @@ fun EditorScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
-    var renameOpen by remember { mutableStateOf(false) }
+    // Title field: follows the saved name unless the user is typing in it.
+    var titleField by remember { mutableStateOf(TextFieldValue("")) }
+    var titleFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(state.title) {
+        if (!titleFocused) titleField = TextFieldValue(state.title)
+    }
+    // Leaving the screen while the title is still being typed in must still keep the name.
+    DisposableEffect(Unit) {
+        onDispose { if (titleFocused) viewModel.rename(titleField.text) }
+    }
     val scroll = rememberScrollState()
     // One engine for the screen: building a unit registry is costly, and this runs on the main thread.
     val engine = remember { Engine() }
 
     val family = NoteFonts.resolve(settings.noteFont, settings.noteFontStyle).family
     val bodyStyle = remember(family) { EditorTextStyle.copy(fontFamily = family) }
-    // Results are calculations → always Geist Mono, on the body's line metrics.
-    val resultStyle = ResultPixelStyle
 
     var field by remember { mutableStateOf(TextFieldValue("")) }
+    val metaLine = remember(state.updatedAt, field.text) {
+        val lines = field.text.lines().count { it.isNotBlank() }
+        val date = formatEditedDate(context, state.updatedAt)
+        if (date.isEmpty()) "$lines lines" else "$date · $lines ${if (lines == 1) "line" else "lines"}"
+    }
     var initialized by remember { mutableStateOf(false) }
     LaunchedEffect(state.loaded) {
         if (state.loaded && !initialized) {
@@ -185,9 +199,6 @@ fun EditorScreen(
     val cursorLine = remember(field.text, field.selection) {
         field.text.substring(0, field.selection.start.coerceIn(0, field.text.length)).count { it == '\n' }
     }
-    // Calculations only show once a line has "=", so the rest of the note reads as plain text.
-    val currentResult = results.getOrNull(cursorLine)
-        ?.takeIf { it.hasResult && it.kind != LineKind.ERROR && lineAt(field.text, cursorLine).contains('=') }
     val suggestions = remember(field.text, field.selection) { engine.suggest(field.text, field.selection.start) }
     fun commit(next: TextFieldValue) {
         field = next
@@ -208,31 +219,61 @@ fun EditorScreen(
                     .verticalScroll(scroll)
                     .padding(top = statusTop + 60.dp),
             ) {
-                Text(
-                    formatEditedDate(context, state.updatedAt),
-                    style = Typo.codeSmall,
-                    color = colors.secondaryLabel,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                )
+                // Header: a large editable title, then the date and the note's size.
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                    BasicTextField(
+                        value = titleField,
+                        onValueChange = { titleField = it },
+                        textStyle = IosType.largeTitle.copy(color = colors.label),
+                        cursorBrush = SolidColor(colors.tint),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focus ->
+                                if (titleFocused && !focus.isFocused) viewModel.rename(titleField.text)
+                                titleFocused = focus.isFocused
+                            },
+                        decorationBox = { inner ->
+                            Box {
+                                if (titleField.text.isEmpty()) {
+                                    Text(UNTITLED, style = IosType.largeTitle, color = colors.tertiaryLabel)
+                                }
+                                inner()
+                            }
+                        },
+                    )
+                    Text(
+                        metaLine,
+                        style = Typo.codeSmall,
+                        color = colors.secondaryLabel,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
+                    )
+                }
                 PadEditor(
                     value = field,
                     onValueChange = {
                         field = it
                         viewModel.onTextChange(it.text)
                     },
-                    results = results,
                     colors = colors,
                     bodyStyle = bodyStyle,
-                    resultStyle = resultStyle,
                     focusRequester = focusRequester,
-                    onCopy = { copy(it) },
                     engine = engine,
                     cursorLine = cursorLine,
                 )
             }
 
             // Top: scroll-edge fade + floating glass controls.
+            // Frosted strip behind the title bar: note text blurs as it scrolls under it.
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(statusTop + 64.dp)
+                    .glassBlur(),
+            )
             ScrollEdgeFade(top = true, height = statusTop + 64.dp, color = colors.background, modifier = Modifier.align(Alignment.TopCenter))
             Row(
                 Modifier
@@ -243,33 +284,8 @@ fun EditorScreen(
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack, iconOffset = 3.dp)
-                // The note's name: tap to rename.
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .clickable { renameOpen = true }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        state.title.ifEmpty { UNTITLED },
-                        style = IosType.headline,
-                        color = colors.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                if (renameOpen) {
-                    RenameNoteDialog(
-                        initial = state.title.ifEmpty { UNTITLED },
-                        onConfirm = { viewModel.rename(it); renameOpen = false },
-                        onDismiss = { renameOpen = false },
-                    )
-                }
+                GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack)
+                Spacer(Modifier.weight(1f))
                 if (imeVisible) {
                     GlassPrimaryButton(Icons.Rounded.Check, "Done", onClick = { focusManager.clearFocus() }, size = 44.dp)
                 } else {
@@ -308,13 +324,6 @@ fun EditorScreen(
                         Modifier.glass(RoundedCornerShape(percent = 50)).padding(horizontal = 20.dp, vertical = 12.dp),
                     ) { Text(data.visuals.message, style = IosType.subheadline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
-                AnimatedVisibility(
-                    visible = imeVisible && currentResult != null,
-                    enter = fadeIn() + slideInVertically { it / 2 },
-                    exit = fadeOut() + slideOutVertically { it / 2 },
-                ) {
-                    currentResult?.let { r -> ResultPill(r.display!!, resultStyle, onCopy = { copy(r.display!!) }) }
-                }
                 AnimatedVisibility(visible = imeVisible && suggestions.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
                     SuggestionBar(suggestions, onPick = { commit(accept(field, it)) })
                 }
@@ -330,26 +339,17 @@ fun EditorScreen(
 private fun PadEditor(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
-    results: List<LineResult>,
     colors: ExtendedColors,
     bodyStyle: TextStyle,
-    resultStyle: TextStyle,
     focusRequester: FocusRequester,
-    onCopy: (String) -> Unit,
     engine: Engine,
     cursorLine: Int,
 ) {
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var widthPx by remember { mutableStateOf(0) }
-    val density = LocalDensity.current
-    // Results get about a third of the width; text wraps before them so nothing overlaps.
-    val resultWidth = with(density) { (widthPx * 0.42f).toDp() }.coerceIn(110.dp, 280.dp)
     val highlighter = remember(colors, cursorLine) { NoteHighlighter(colors, engine, cursorLine) }
 
     Box(
         Modifier
             .fillMaxWidth()
-            .onSizeChanged { widthPx = it.width }
             .clickable(remember { MutableInteractionSource() }, indication = null) { focusRequester.requestFocus() },
     ) {
         BasicTextField(
@@ -358,12 +358,12 @@ private fun PadEditor(
             textStyle = bodyStyle.copy(color = colors.label),
             cursorBrush = SolidColor(colors.tint),
             visualTransformation = highlighter,
-            onTextLayout = { layout = it },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, autoCorrectEnabled = false),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 480.dp)
-                .padding(start = 20.dp, end = 20.dp + resultWidth + 8.dp, bottom = 200.dp)
+                .padding(horizontal = 20.dp, vertical = 0.dp)
+                .padding(bottom = 200.dp)
                 .focusRequester(focusRequester),
             decorationBox = { inner ->
                 Box {
@@ -378,86 +378,6 @@ private fun PadEditor(
             },
         )
 
-        // Results: each sits in a box exactly as tall as its paragraph's first visual line,
-        // vertically centred, so it shares the line's baseline whatever the font.
-        val l = layout ?: return@Box
-        val text = value.text
-        val laidOut = l.layoutInput.text.length
-        var lineStart = 0
-        results.forEachIndexed { _, r ->
-            val start = lineStart
-            lineStart = text.indexOf('\n', start).let { if (it < 0) text.length else it + 1 }
-            val display = r.display ?: return@forEachIndexed
-            if (r.kind == LineKind.ERROR || start > laidOut) return@forEachIndexed
-            // Only lines with "=" show their total; other lines stay plain text.
-            val end = text.indexOf('\n', start).let { if (it < 0) text.length else it }
-            if (!text.substring(start, end).contains('=')) return@forEachIndexed
-            val line = l.getLineForOffset(start)
-            val top = l.getLineTop(line)
-            val height = with(density) { (l.getLineBottom(line) - top).toDp() }
-            ResultCell(
-                text = display,
-                muted = r.kind == LineKind.ASSIGNMENT,
-                style = resultStyle,
-                colors = colors,
-                onClick = { onCopy(display) },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset { IntOffset(0, top.toInt() + 2.dp.roundToPx()) }
-                    .padding(end = 12.dp)
-                    .width(resultWidth)
-                    .height(height),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ResultCell(text: String, muted: Boolean, style: TextStyle, colors: ExtendedColors, onClick: () -> Unit, modifier: Modifier) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    // Totals sit on a tinted capsule so they stand out from the text they answer.
-    val accent = if (muted) colors.syntax.variable else colors.tint
-    Box(modifier, contentAlignment = Alignment.CenterEnd) {
-        Text(
-            text = text,
-            style = style,
-            color = accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
-            modifier = Modifier
-                .clip(RoundedCornerShape(percent = 50))
-                .background(if (pressed) colors.fill else accent.copy(alpha = if (colors.dark) 0.18f else 0.12f))
-                .clickable(source, indication = null, onClick = onClick)
-                .padding(horizontal = 8.dp),
-        )
-    }
-}
-
-@Composable
-private fun ResultPill(display: String, style: TextStyle, onCopy: () -> Unit) {
-    val c = IntelliNoteTheme.colors
-    Row(
-        Modifier
-            .height(48.dp)
-            .glass(RoundedCornerShape(percent = 50))
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onCopy)
-            .padding(start = 18.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("=", style = style, color = c.tertiaryLabel)
-        Spacer(Modifier.width(10.dp))
-        Text(
-            display,
-            style = Typo.display,
-            color = c.tint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 260.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Icon(Icons.Outlined.ContentCopy, "Copy result", tint = c.secondaryLabel, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -528,11 +448,13 @@ private class NoteHighlighter(
 ) : VisualTransformation {
     private var cachedText: String? = null
     private var cachedSpans: List<SyntaxSpan> = emptyList()
+    private var cachedAnswers: Map<Int, String> = emptyMap()
 
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
         if (raw != cachedText) {
             cachedSpans = try { engine.highlight(raw) } catch (_: Exception) { emptyList() }
+            cachedAnswers = try { engine.answers(raw) } catch (_: Exception) { emptyMap() }
             cachedText = raw
         }
         val syntax = colors.syntax
@@ -572,7 +494,33 @@ private class NoteHighlighter(
                 }
             }
         }
-        return TransformedText(styled, OffsetMapping.Identity)
+        if (cachedAnswers.isEmpty()) return TransformedText(styled, OffsetMapping.Identity)
+
+        // Ghost answers: after the last "=" of each line that ends in one. Not part of the note's text.
+        val inserts = ArrayList<Pair<Int, String>>()
+        var lineStart = 0
+        var lineIndex = 0
+        while (lineStart <= raw.length) {
+            val lineEnd = raw.indexOf('\n', lineStart).let { if (it < 0) raw.length else it }
+            cachedAnswers[lineIndex]?.let { answer ->
+                val eq = raw.lastIndexOf('=', lineEnd - 1)
+                if (eq >= lineStart) inserts += (eq + 1) to answer
+            }
+            lineStart = lineEnd + 1
+            lineIndex++
+        }
+        if (inserts.isEmpty()) return TransformedText(styled, OffsetMapping.Identity)
+
+        val ghosted = buildAnnotatedString {
+            var pos = 0
+            for ((at, answer) in inserts) {
+                append(styled.subSequence(pos, at))
+                withStyle(SpanStyle(color = syntax.answer, fontWeight = FontWeight.Medium)) { append(answer) }
+                pos = at
+            }
+            append(styled.subSequence(pos, styled.length))
+        }
+        return TransformedText(ghosted, GhostMapping(inserts.map { (at, answer) -> at to answer.length }))
     }
 
     override fun equals(other: Any?) = other is NoteHighlighter && other.colors == colors && other.cursorLine == cursorLine
@@ -581,39 +529,31 @@ private class NoteHighlighter(
 
 private fun lineAt(text: String, index: Int): String = text.split('\n').getOrElse(index) { "" }
 
-/** Asks for a new name for the note. Confirm saves it; a blank name becomes "Untitled Note". */
-@Composable
-private fun RenameNoteDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    val c = IntelliNoteTheme.colors
-    var name by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = c.elevated,
-        title = { Text("Note Name", style = IosType.headline, color = c.label) },
-        text = {
-            TextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                placeholder = { Text(UNTITLED, color = c.tertiaryLabel) },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = c.fill,
-                    unfocusedContainerColor = c.fill,
-                    focusedTextColor = c.label,
-                    unfocusedTextColor = c.label,
-                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(name.text) }) { Text("Done", color = c.tint, style = IosType.headline) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = c.label, style = IosType.body) }
-        },
-    )
+/**
+ * Maps offsets across ghost text inserted at [inserts] (original offset, inserted length, sorted).
+ * The cursor can sit just before a ghost but never inside it: taps inside map to its start.
+ */
+private class GhostMapping(private val inserts: List<Pair<Int, Int>>) : OffsetMapping {
+    override fun originalToTransformed(offset: Int): Int {
+        var shift = 0
+        for ((at, len) in inserts) {
+            if (at < offset) shift += len else break
+        }
+        return offset + shift
+    }
+
+    override fun transformedToOriginal(offset: Int): Int {
+        var shift = 0
+        for ((at, len) in inserts) {
+            val start = at + shift
+            if (offset <= start) break
+            if (offset < start + len) return at
+            shift += len
+        }
+        return offset - shift
+    }
 }
+
 
 /** The text after replacing what the suggestion covers, with the cursor placed after it. */
 private fun accept(field: TextFieldValue, s: Suggestion): TextFieldValue {
