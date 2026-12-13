@@ -1,10 +1,17 @@
-# Push a tag like v0.1.0-beta.1 → tests run, the APK is built and attached to a GitHub release.
-# Tags with a "-" (beta, rc…) are published as pre-releases.
+# Publish a release on GitHub (or push a tag like v0.0-beta.2) → tests run, the APK is built and
+# attached to that release. A pushed tag with a "-" (beta, rc…) becomes a pre-release.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
+
+# A release made on github.com creates its tag too, which can start a second run: keep one.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: true
 
 permissions: {}
 
@@ -44,7 +51,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags="--generate-notes"
-          [[ "$GITHUB_REF_NAME" == *-* ]] && flags="$flags --prerelease"
-          gh release create "$GITHUB_REF_NAME" "IntelliNote-${GITHUB_REF_NAME}.apk" \
-            --title "Intelli Note ${GITHUB_REF_NAME#v}" $flags
+          apk="IntelliNote-${GITHUB_REF_NAME}.apk"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Created on github.com: keep its title and notes, just attach the APK.
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          else
+            flags="--generate-notes"
+            [[ "$GITHUB_REF_NAME" == *-* ]] && flags="$flags --prerelease"
+            gh release create "$GITHUB_REF_NAME" "$apk" --title "Intelli Note ${GITHUB_REF_NAME#v}" $flags
+          fi
