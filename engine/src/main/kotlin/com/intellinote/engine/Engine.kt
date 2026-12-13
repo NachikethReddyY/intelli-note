@@ -142,6 +142,41 @@ class Engine(
         return out
     }
 
+    /**
+     * Results for the right-hand column, keyed by line index. Only lines that compute something get
+     * one: an expression, a conversion or a running total. A bare value ("Lunch: $12.80") or a plain
+     * assignment ("rent = 1450") would only repeat itself, so it gets none.
+     */
+    fun sideResults(document: String): Map<Int, String> {
+        val lines = document.split('\n')
+        // A trailing "=" only asks for the answer, so evaluate the line without it, as the ghost answer did.
+        val evaluable = lines.map { raw ->
+            val t = raw.trimEnd()
+            if (t.endsWith("=") && !t.startsWith("#") && !t.startsWith("//")) t.dropLast(1) else raw
+        }
+        val out = HashMap<Int, String>()
+        for ((i, r) in evaluateLines(evaluable).withIndex()) {
+            if (r.kind != LineKind.RESULT && r.kind != LineKind.ASSIGNMENT) continue
+            val display = r.display ?: continue
+            if (computes(lines[i])) out[i] = display
+        }
+        return out
+    }
+
+    /** Whether the part of [raw] after its name or label holds an operation, not just a value. */
+    private fun computes(raw: String): Boolean {
+        var body = raw.substringBefore("//").trim()
+        if (body.endsWith("=")) body = body.dropLast(1).trim()
+        body = when {
+            body.contains('=') -> body.substringAfter('=')
+            body.contains(':') -> body.substringAfter(':')
+            else -> body
+        }.trim()
+        if (body.isEmpty()) return false
+        if (body.any { it in "+-×÷*/^%()" }) return true
+        return body.split(Regex("\\s+")).any { it.lowercase() in COMPUTE_WORDS }
+    }
+
     /** Current value of a name as the note would see it, or null if it is not set. */
     private fun valueOf(name: String, ctx: DocContext): Value? = when (name) {
         "grand total" -> ctx.sections.takeIf { it.isNotEmpty() }?.let { sum(it) }
@@ -945,6 +980,8 @@ class Engine(
             setOf("hex", "binary", "octal", "sci", "scientific", "decimal", "percent", "grand")
 
         private val TOTAL_WORDS = setOf("sum", "total", "avg", "average", "mean")
+        /** Words that make a line an operation even without an operator symbol. */
+        private val COMPUTE_WORDS = setOf("in", "to", "as", "of", "plus", "minus", "times", "by", "mod", "prev", "sum", "total", "avg", "average", "mean", "grand")
 
         /** Words that shape a calculation rather than name a value, for syntax colouring. */
         private val KEYWORD_WORDS = NON_UNIT_WORDS + CONVERSION_WORDS + SCALE_WORDS.keys + SCALES.keys +
