@@ -321,7 +321,7 @@ private fun PadEditor(
                 onClick = { onCopy(display) },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset { IntOffset(0, top.toInt()) }
+                    .offset { IntOffset(0, top.toInt() + 2.dp.roundToPx()) }
                     .padding(end = 12.dp)
                     .width(resultWidth)
                     .height(height),

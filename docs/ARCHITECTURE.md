@@ -63,6 +63,6 @@ app/
 
 ## Orchestration
 
-Planned by Opus; well-specified leaf tasks (unit catalog, currency/zone data, Room layer, design
+Planned by Opus; well-specified tasks (unit catalog, currency/zone data, Room layer, design system, Home and Settings screens, HIG restyle) were delegated to Haiku subagents, then reviewed and integrated.
 system, home & settings screens) were delegated to Haiku subagents, then reviewed and integrated.
 The engine core and editor were written and reviewed directly.

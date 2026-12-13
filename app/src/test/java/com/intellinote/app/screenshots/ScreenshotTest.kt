@@ -50,6 +50,7 @@ class ScreenshotTest {
     }
 
     private fun save(name: String) {
+        rule.runOnUiThread { rule.activity.actionBar?.hide() }
         rule.waitForIdle()
         Thread.sleep(300)
         rule.waitForIdle()
@@ -85,6 +86,22 @@ class ScreenshotTest {
         }
         rule.mainClock.advanceTimeBy(1500)
         save(name)
+    }
+
+    @Test fun editor_pixel() {
+        runBlocking { c.settingsRepository.setNoteFont(com.intellinote.app.settings.NoteFont.PIXEL, "square") }
+        try { editor(ThemeMode.LIGHT, "editor_pixel") } finally {
+            runBlocking { c.settingsRepository.setNoteFont(com.intellinote.app.settings.NoteFont.SANS) }
+        }
+    }
+
+    @Test fun settings_dark() {
+        rule.setContent {
+            IntelliNoteTheme(themeMode = ThemeMode.DARK) {
+                SettingsScreen(SettingsViewModel(c.settingsRepository, c.ratesRepository), onBack = {})
+            }
+        }
+        save("settings_dark")
     }
 
     @Test fun settings_light() {

@@ -64,3 +64,9 @@ Screenshot tests write PNGs to `app/build/screenshots/`.
 
 - Behaviour inspired by Numi (closed source). The engine is an independent implementation.
 - Geist fonts © Vercel, SIL Open Font License 1.1 (`app/src/main/assets/licenses/`).
+
+## Screenshots
+
+| Notes | Editor | Dark | Geist Pixel | Settings |
+|---|---|---|---|---|
+| ![](docs/screenshots/home_light.png) | ![](docs/screenshots/editor_light.png) | ![](docs/screenshots/editor_dark.png) | ![](docs/screenshots/editor_pixel.png) | ![](docs/screenshots/settings_light.png) |
