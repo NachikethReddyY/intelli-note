@@ -19,7 +19,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
 
       # Optional: a stable signing key, so each beta installs over the last one.
       # Without these secrets the APK is signed with a throwaway debug key.
