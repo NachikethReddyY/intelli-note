@@ -1,33 +1,44 @@
 package com.intellinote.app.ui.settings
 
 import android.os.Build
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -37,7 +48,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,16 +63,19 @@ import com.intellinote.app.settings.ThemeMode
 import com.intellinote.app.ui.common.relativeTime
 import com.intellinote.app.ui.components.Hairline
 import com.intellinote.app.ui.components.Ios
-import com.intellinote.app.ui.components.IosBackButton
 import com.intellinote.app.ui.components.IosInsetGroup
 import com.intellinote.app.ui.components.IosLargeTitle
-import com.intellinote.app.ui.components.IosNavBar
 import com.intellinote.app.ui.components.IosPressable
 import com.intellinote.app.ui.components.IosRow
 import com.intellinote.app.ui.components.IosSectionFooter
 import com.intellinote.app.ui.components.IosSectionHeader
 import com.intellinote.app.ui.components.IosSegmentedControl
 import com.intellinote.app.ui.components.IosSwitch
+import com.intellinote.app.ui.components.GlassCircleButton
+import com.intellinote.app.ui.components.ProvideGlass
+import com.intellinote.app.ui.components.ScrollEdgeFade
+import com.intellinote.app.ui.components.glass
+import com.intellinote.app.ui.components.glassSource
 import com.intellinote.app.ui.theme.GeistMono
 import com.intellinote.app.ui.theme.IosType
 import com.intellinote.app.ui.theme.IntelliNoteTheme
@@ -70,7 +86,7 @@ import java.math.RoundingMode
 private const val MIN_DECIMAL_PLACES = 0
 private const val MAX_DECIMAL_PLACES = 10
 
-private val TileShape = RoundedCornerShape(10.dp)
+private val TileShape = RoundedCornerShape(16.dp)
 private val StepperShape = RoundedCornerShape(8.dp)
 
 private val SyntaxExamples = listOf(
@@ -101,151 +117,170 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val rates by viewModel.rates.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    // The large title is item 0; the inline title takes over once it has scrolled away.
-    val showBarTitle by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 40.dp.toPx() }
+    // The large title is item 0; the inline title fades in once it has scrolled away.
+    val showBarTitle by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > thresholdPx }
+    }
+    val titleAlpha by animateFloatAsState(if (showBarTitle) 1f else 0f, tween(160), label = "title")
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = colors.groupedBackground,
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            IosNavBar(
-                title = "Settings",
-                titleVisible = showBarTitle,
-                scrolled = listState.canScrollBackward,
-                leading = { IosBackButton("Notes", onBack) },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            item { IosLargeTitle("Settings") }
+    ProvideGlass {
+        Box(Modifier.fillMaxSize()) {
+            // Scrolling content: the glass controls above refract it.
+            Box(Modifier.fillMaxSize().glassSource().background(colors.groupedBackground)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = statusTop + 56.dp, bottom = navBottom + 32.dp),
+                ) {
+                    item { IosLargeTitle("Settings") }
 
-            // Appearance
-            item { IosSectionHeader("Appearance") }
-            item {
-                AppearanceGroup(
-                    themeMode = settings.themeMode,
-                    onThemeMode = viewModel::setThemeMode,
-                    dynamicColor = settings.dynamicColor,
-                    onDynamicColor = viewModel::setDynamicColor,
-                )
-            }
-            item { IosSectionFooter("Follow the system light or dark appearance, or choose one.") }
-
-            // Note Font
-            item { IosSectionHeader("Note Font") }
-            item {
-                NoteFontGroup(
-                    font = settings.noteFont,
-                    style = settings.noteFontStyle,
-                    onSelect = viewModel::setNoteFont,
-                )
-            }
-            item { IosSectionFooter("Geist Sans, Serif, Mono and Pixel by Vercel — bundled, works offline.") }
-
-            // Calculations
-            item { IosSectionHeader("Calculations") }
-            item {
-                IosInsetGroup {
-                    IosRow(
-                        title = "Decimal Places",
-                        value = settings.decimalPlaces.toString(),
-                        trailing = {
-                            DecimalStepper(
-                                places = settings.decimalPlaces,
-                                onChange = viewModel::setDecimalPlaces,
-                            )
-                        },
-                    )
-                    IosRow(
-                        title = "Example",
-                        trailing = {
-                            Text(
-                                text = "1 ÷ 3 = ${exampleFraction(settings.decimalPlaces)}",
-                                style = IosType.subheadline.copy(fontFamily = GeistMono),
-                                color = colors.secondaryLabel,
-                            )
-                        },
-                    )
-                    IosRow(
-                        title = "Thousands Separator",
-                        subtitle = if (settings.thousandsSeparator) "1,234,567" else "1234567",
-                        showSeparator = false,
-                        onClick = { viewModel.setThousandsSeparator(!settings.thousandsSeparator) },
-                        trailing = {
-                            IosSwitch(
-                                checked = settings.thousandsSeparator,
-                                onCheckedChange = viewModel::setThousandsSeparator,
-                            )
-                        },
-                    )
-                }
-            }
-
-            // Currency
-            item { IosSectionHeader("Currency") }
-            item {
-                IosInsetGroup {
-                    IosRow(
-                        title = "Update Rates Automatically",
-                        icon = Icons.Rounded.CurrencyExchange,
-                        iconBackground = colors.green,
-                        onClick = { viewModel.setAutoUpdateRates(!settings.autoUpdateRates) },
-                        trailing = {
-                            IosSwitch(
-                                checked = settings.autoUpdateRates,
-                                onCheckedChange = viewModel::setAutoUpdateRates,
-                            )
-                        },
-                    )
-                    IosRow(
-                        title = "Exchange Rates",
-                        value = ratesValue(rates.updatedAtMillis),
-                        showSeparator = false,
-                        trailing = {
-                            RatesAction(
-                                refreshing = rates.refreshing,
-                                onRefresh = viewModel::refreshRates,
-                            )
-                        },
-                    )
-                }
-            }
-            item { RatesFooter(rates) }
-
-            // Syntax
-            item { IosSectionHeader("Syntax") }
-            item {
-                IosInsetGroup {
-                    SyntaxExamples.forEachIndexed { index, (code, description) ->
-                        SyntaxRow(
-                            code = code,
-                            description = description,
-                            showSeparator = index < SyntaxExamples.lastIndex,
+                    // Appearance
+                    item { IosSectionHeader("Appearance") }
+                    item {
+                        AppearanceGroup(
+                            themeMode = settings.themeMode,
+                            onThemeMode = viewModel::setThemeMode,
+                            dynamicColor = settings.dynamicColor,
+                            onDynamicColor = viewModel::setDynamicColor,
                         )
+                    }
+                    item { IosSectionFooter("Follow the system light or dark appearance, or choose one.") }
+
+                    // Note Font
+                    item { IosSectionHeader("Note Font") }
+                    item {
+                        NoteFontGroup(
+                            font = settings.noteFont,
+                            style = settings.noteFontStyle,
+                            onSelect = viewModel::setNoteFont,
+                        )
+                    }
+                    item { IosSectionFooter("Geist Sans, Serif, Mono and Pixel by Vercel — bundled, works offline.") }
+
+                    // Calculations
+                    item { IosSectionHeader("Calculations") }
+                    item {
+                        IosInsetGroup {
+                            IosRow(
+                                title = "Decimal Places",
+                                value = settings.decimalPlaces.toString(),
+                                trailing = {
+                                    DecimalStepper(
+                                        places = settings.decimalPlaces,
+                                        onChange = viewModel::setDecimalPlaces,
+                                    )
+                                },
+                            )
+                            IosRow(
+                                title = "Example",
+                                trailing = {
+                                    Text(
+                                        text = "1 ÷ 3 = ${exampleFraction(settings.decimalPlaces)}",
+                                        style = IosType.subheadline.copy(fontFamily = GeistMono),
+                                        color = colors.secondaryLabel,
+                                    )
+                                },
+                            )
+                            IosRow(
+                                title = "Thousands Separator",
+                                subtitle = if (settings.thousandsSeparator) "1,234,567" else "1234567",
+                                showSeparator = false,
+                                onClick = { viewModel.setThousandsSeparator(!settings.thousandsSeparator) },
+                                trailing = {
+                                    IosSwitch(
+                                        checked = settings.thousandsSeparator,
+                                        onCheckedChange = viewModel::setThousandsSeparator,
+                                    )
+                                },
+                            )
+                        }
+                    }
+
+                    // Currency
+                    item { IosSectionHeader("Currency") }
+                    item {
+                        IosInsetGroup {
+                            IosRow(
+                                title = "Update Rates Automatically",
+                                icon = Icons.Rounded.CurrencyExchange,
+                                iconBackground = colors.green,
+                                onClick = { viewModel.setAutoUpdateRates(!settings.autoUpdateRates) },
+                                trailing = {
+                                    IosSwitch(
+                                        checked = settings.autoUpdateRates,
+                                        onCheckedChange = viewModel::setAutoUpdateRates,
+                                    )
+                                },
+                            )
+                            IosRow(
+                                title = "Exchange Rates",
+                                value = ratesValue(rates.updatedAtMillis),
+                                showSeparator = false,
+                                trailing = {
+                                    RatesAction(
+                                        refreshing = rates.refreshing,
+                                        onRefresh = viewModel::refreshRates,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    item { RatesFooter(rates) }
+
+                    // Syntax
+                    item { IosSectionHeader("Syntax") }
+                    item {
+                        IosInsetGroup {
+                            SyntaxExamples.forEachIndexed { index, (code, description) ->
+                                SyntaxRow(
+                                    code = code,
+                                    description = description,
+                                    showSeparator = index < SyntaxExamples.lastIndex,
+                                )
+                            }
+                        }
+                    }
+
+                    // About
+                    item { IosSectionHeader("About") }
+                    item {
+                        IosInsetGroup {
+                            IosRow(title = "Version", value = BuildConfig.VERSION_NAME)
+                            IosRow(title = "Inspired by", value = "Numi")
+                            IosRow(title = "Fonts", value = "Geist · OFL 1.1", showSeparator = false)
+                        }
                     }
                 }
             }
 
-            // About
-            item { IosSectionHeader("About") }
-            item {
-                IosInsetGroup {
-                    IosRow(title = "Version", value = BuildConfig.VERSION_NAME)
-                    IosRow(title = "Inspired by", value = "Numi")
-                    IosRow(title = "Fonts", value = "Geist · OFL 1.1", showSeparator = false)
-                }
-            }
+            // Top edge: content dissolves under the floating controls.
+            ScrollEdgeFade(top = true, height = statusTop + 64.dp, color = colors.groupedBackground)
 
-            item { Spacer(Modifier.navigationBarsPadding().height(40.dp)) }
+            // Floating glass controls: back chevron, and the inline title once the large title is gone.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(top = statusTop)
+                    .padding(horizontal = 16.dp),
+            ) {
+                GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack, modifier = Modifier.align(Alignment.CenterStart), iconOffset = 3.dp)
+                Text(
+                    "Settings",
+                    style = IosType.headline,
+                    color = colors.label,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.Center).alpha(titleAlpha),
+                )
+            }
         }
     }
 }
+
 
 // region Appearance
 

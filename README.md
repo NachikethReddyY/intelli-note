@@ -1,7 +1,8 @@
 # Intelli Note
 
 **Notes that can do math.** An Android notes app where every line is also a calculator,
-inspired by [Numi](https://numi.app) and designed to Apple's Human Interface Guidelines.
+inspired by [Numi](https://numi.app) and designed to Apple's Human Interface Guidelines
+(iOS 26 Liquid Glass).
 
 ```
 # Trip to Lisbon
@@ -31,8 +32,11 @@ time in Tokyo                    Sun 19:00 JST
   rates are used when offline.
 - **Typography.** The whole Geist family ships with the app: Sans, Serif (4 styles),
   Mono and Pixel (5 styles). You pick the note font in Settings.
-- **HIG design.** Large titles, inset grouped lists, iOS switches, segmented controls, a
-  keyboard accessory bar, push/pop transitions, and light and dark modes.
+- **Liquid Glass design (iOS 26 HIG).** Controls float on blurred glass over the content.
+  The search bar sits at the bottom and shrinks to a circle as you scroll. Also: soft fades
+  at the screen edges, large titles, rounded inset groups, iOS switches and capsule segmented
+  controls, push/pop transitions, and light and dark modes. The blur uses
+  [Haze](https://github.com/chrisbanes/haze) on Android 12+; older devices get a frosted tint.
 
 ## Project layout
 

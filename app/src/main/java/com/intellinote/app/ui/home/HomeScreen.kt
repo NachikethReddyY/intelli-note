@@ -1,18 +1,30 @@
 package com.intellinote.app.ui.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,13 +33,13 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,32 +59,42 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.intellinote.app.data.Pad
+import com.intellinote.app.ui.components.GlassCircleButton
+import com.intellinote.app.ui.components.GlassPrimaryButton
+import com.intellinote.app.ui.components.GlassSearchField
 import com.intellinote.app.ui.components.Hairline
+import com.intellinote.app.ui.components.Ios
 import com.intellinote.app.ui.components.IosEmptyState
-import com.intellinote.app.ui.components.IosIconButton
 import com.intellinote.app.ui.components.IosInsetGroup
 import com.intellinote.app.ui.components.IosLargeTitle
 import com.intellinote.app.ui.components.IosMenu
 import com.intellinote.app.ui.components.IosMenuItem
-import com.intellinote.app.ui.components.IosNavBar
 import com.intellinote.app.ui.components.IosProminentHeader
-import com.intellinote.app.ui.components.IosSearchField
 import com.intellinote.app.ui.components.IosSectionHeader
-import com.intellinote.app.ui.components.IosToolbar
+import com.intellinote.app.ui.components.ProvideGlass
+import com.intellinote.app.ui.components.ScrollEdgeFade
 import com.intellinote.app.ui.components.SquareAndPencil
+import com.intellinote.app.ui.components.glass
+import com.intellinote.app.ui.components.glassSource
 import com.intellinote.app.ui.components.highlight
 import com.intellinote.app.ui.theme.IntelliNoteTheme
 import com.intellinote.app.ui.theme.IosType
@@ -108,11 +130,30 @@ fun HomeScreen(
     val is24h = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     val sections = remember(pads, today) { buildSections(pads, now) }
 
+    val focusManager = LocalFocusManager.current
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     val listState = rememberLazyListState()
     val titleVisible by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
     }
-    val scrolled by remember { derivedStateOf { listState.canScrollBackward } }
+    val inlineTitleAlpha by animateFloatAsState(if (titleVisible) 1f else 0f, tween(160), label = "inlineTitle")
+
+    // Search collapses to a glass circle while the user scrolls down, and expands on scroll up.
+    val scrollingDown = remember { mutableStateOf(false) }
+    val nestedScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -6f) scrollingDown.value = true
+                else if (available.y > 6f) scrollingDown.value = false
+                return Offset.Zero
+            }
+        }
+    }
+    // Always expanded at the top of the list or while a query is being typed.
+    val searchCollapsed = scrollingDown.value && query.isEmpty() && listState.canScrollBackward
+
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -129,125 +170,184 @@ fun HomeScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = colors.groupedBackground,
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            IosNavBar(
-                title = "Notes",
-                titleVisible = titleVisible,
-                scrolled = scrolled,
-                trailing = {
-                    IosIconButton(
-                        icon = Icons.Outlined.Settings,
-                        contentDescription = "Settings",
-                        onClick = onOpenSettings,
+    ProvideGlass {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .nestedScroll(nestedScroll)
+                .background(colors.groupedBackground),
+        ) {
+            // Content: scrolls underneath the floating glass chrome.
+            Box(Modifier.fillMaxSize().glassSource().background(colors.groupedBackground)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        top = statusTop + 56.dp,
+                        bottom = navBottom + 96.dp,
+                    ),
+                ) {
+                    item(key = "title") { IosLargeTitle("Notes") }
+                    item(key = "count") {
+                        Text(
+                            countLabel(total),
+                            style = IosType.subheadline,
+                            color = colors.secondaryLabel,
+                            modifier = Modifier.padding(start = Ios.Margin, bottom = 4.dp),
+                        )
+                    }
+
+                    if (searching) {
+                        if (pads.isNotEmpty()) {
+                            item(key = "top-hits") { IosSectionHeader("Top Hits") }
+                            item(key = "results") {
+                                NoteGroup(
+                                    pads = pads,
+                                    query = query,
+                                    today = today,
+                                    is24h = is24h,
+                                    modifier = Modifier.animateItem(),
+                                    onOpen = { onOpenPad(it.id) },
+                                    onTogglePin = viewModel::togglePin,
+                                    onDuplicate = viewModel::duplicate,
+                                    onDelete = ::deletePad,
+                                )
+                            }
+                        }
+                    } else {
+                        sections.forEach { section ->
+                            item(key = "header-${section.key}") {
+                                IosProminentHeader(section.title)
+                            }
+                            item(key = "group-${section.key}") {
+                                NoteGroup(
+                                    pads = section.pads,
+                                    query = query,
+                                    today = today,
+                                    is24h = is24h,
+                                    modifier = Modifier.animateItem(),
+                                    onOpen = { onOpenPad(it.id) },
+                                    onTogglePin = viewModel::togglePin,
+                                    onDuplicate = viewModel::duplicate,
+                                    onDelete = ::deletePad,
+                                )
+                            }
+                        }
+                    }
+
+                    if (loaded && pads.isEmpty()) {
+                        item(key = "empty") {
+                            if (searching) {
+                                IosEmptyState(
+                                    title = "No Results",
+                                    message = "Check the spelling or try a new search.",
+                                    icon = Icons.Rounded.Search,
+                                )
+                            } else {
+                                IosEmptyState(
+                                    title = "No Notes",
+                                    message = "Tap the compose button to start a note. Every line can do math.",
+                                    icon = SquareAndPencil,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Top overlay: scroll-edge fade, inline title once the large title scrolls away, Settings.
+            ScrollEdgeFade(top = true, height = statusTop + 64.dp, modifier = Modifier.align(Alignment.TopCenter))
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = statusTop)
+                    .padding(horizontal = 16.dp)
+                    .height(56.dp),
+            ) {
+                Text(
+                    "Notes",
+                    style = IosType.headline,
+                    color = colors.label,
+                    modifier = Modifier.align(Alignment.Center).alpha(inlineTitleAlpha),
+                )
+                GlassCircleButton(
+                    icon = Icons.Outlined.Settings,
+                    contentDescription = "Settings",
+                    onClick = onOpenSettings,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
+
+            // Bottom overlay: scroll-edge fade, search field, compose / cancel, and the snackbar.
+            ScrollEdgeFade(top = false, height = navBottom + 96.dp, modifier = Modifier.align(Alignment.BottomCenter))
+            Row(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassSearchField(
+                    query = query,
+                    onQueryChange = viewModel::onQueryChange,
+                    collapsed = searchCollapsed,
+                    onExpand = { scrollingDown.value = false },
+                    modifier = Modifier.weight(1f, fill = !searchCollapsed),
+                )
+                if (searchCollapsed) Spacer(Modifier.weight(1f))
+                if (query.isNotEmpty()) {
+                    GlassCircleButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Cancel search",
+                        onClick = {
+                            viewModel.onQueryChange("")
+                            focusManager.clearFocus()
+                        },
+                        size = 48.dp,
                     )
-                },
-            )
-        },
-        bottomBar = {
-            IosToolbar(
-                center = {
-                    Text(
-                        text = countLabel(total),
-                        style = IosType.caption1,
-                        color = colors.label,
-                    )
-                },
-                trailing = {
-                    IosIconButton(
+                } else {
+                    GlassPrimaryButton(
                         icon = SquareAndPencil,
                         contentDescription = "New note",
                         onClick = onNewPad,
                     )
-                },
-            )
-        },
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = RoundedCornerShape(14.dp),
-                    containerColor = colors.label,
-                    contentColor = colors.background,
-                    actionContentColor = colors.tint,
-                )
-            }
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding() + 16.dp,
-            ),
-        ) {
-            item(key = "title") { IosLargeTitle("Notes") }
-            item(key = "search") {
-                IosSearchField(
-                    query = query,
-                    onQueryChange = viewModel::onQueryChange,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
-
-            if (searching) {
-                if (pads.isNotEmpty()) {
-                    item(key = "top-hits") { IosSectionHeader("Top Hits") }
-                    item(key = "results") {
-                        NoteGroup(
-                            pads = pads,
-                            query = query,
-                            today = today,
-                            is24h = is24h,
-                            modifier = Modifier.animateItem(),
-                            onOpen = { onOpenPad(it.id) },
-                            onTogglePin = viewModel::togglePin,
-                            onDuplicate = viewModel::duplicate,
-                            onDelete = ::deletePad,
-                        )
-                    }
-                }
-            } else {
-                sections.forEach { section ->
-                    item(key = "header-${section.key}") {
-                        IosProminentHeader(section.title)
-                    }
-                    item(key = "group-${section.key}") {
-                        NoteGroup(
-                            pads = section.pads,
-                            query = query,
-                            today = today,
-                            is24h = is24h,
-                            modifier = Modifier.animateItem(),
-                            onOpen = { onOpenPad(it.id) },
-                            onTogglePin = viewModel::togglePin,
-                            onDuplicate = viewModel::duplicate,
-                            onDelete = ::deletePad,
-                        )
-                    }
                 }
             }
 
-            if (loaded && pads.isEmpty()) {
-                item(key = "empty") {
-                    if (searching) {
-                        IosEmptyState(
-                            title = "No Results",
-                            message = "Check the spelling or try a new search.",
-                            icon = Icons.Rounded.Search,
-                        )
-                    } else {
-                        IosEmptyState(
-                            title = "No Notes",
-                            message = "Tap the compose button to start a note. Every line can do math.",
-                            icon = SquareAndPencil,
-                        )
-                    }
-                }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 76.dp),
+            ) { data -> GlassSnackbar(data) }
+        }
+    }
+}
+
+/** Liquid Glass snackbar: a floating glass capsule with an accent "Undo" action. */
+@Composable
+private fun GlassSnackbar(data: SnackbarData) {
+    val colors = IntelliNoteTheme.colors
+    Box(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .glass(RoundedCornerShape(percent = 50))
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(data.visuals.message, style = IosType.subheadline, color = colors.label)
+            data.visuals.actionLabel?.let { label ->
+                Text(
+                    label,
+                    style = IosType.headline,
+                    color = colors.tint,
+                    modifier = Modifier.clickable { data.performAction() },
+                )
             }
         }
     }
@@ -323,6 +423,7 @@ private fun NoteRow(
         },
     )
 
+    // Inside the inset group, so the swipe background is clipped by the rounded card.
     SwipeToDismissBox(
         state = dismissState,
         modifier = Modifier.fillMaxWidth(),
