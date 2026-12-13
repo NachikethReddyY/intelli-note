@@ -125,6 +125,7 @@ import com.intellinote.engine.LineKind
 import com.intellinote.engine.LineResult
 import com.intellinote.engine.SyntaxRole
 import com.intellinote.engine.SyntaxSpan
+import com.intellinote.engine.Suggestion
 import kotlinx.coroutines.launch
 import java.util.Date
 
@@ -146,6 +147,8 @@ fun EditorScreen(
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
+    // One engine for the screen: building a unit registry is costly, and this runs on the main thread.
+    val engine = remember { Engine() }
 
     val family = NoteFonts.resolve(settings.noteFont, settings.noteFontStyle).family
     val bodyStyle = remember(family) { EditorTextStyle.copy(fontFamily = family) }
@@ -176,7 +179,14 @@ fun EditorScreen(
     val cursorLine = remember(field.text, field.selection) {
         field.text.substring(0, field.selection.start.coerceIn(0, field.text.length)).count { it == '\n' }
     }
-    val currentResult = results.getOrNull(cursorLine)?.takeIf { it.hasResult && it.kind != LineKind.ERROR }
+    // Calculations only show once a line has "=", so the rest of the note reads as plain text.
+    val currentResult = results.getOrNull(cursorLine)
+        ?.takeIf { it.hasResult && it.kind != LineKind.ERROR && lineAt(field.text, cursorLine).contains('=') }
+    val suggestions = remember(field.text, field.selection) { engine.suggest(field.text, field.selection.start) }
+    fun commit(next: TextFieldValue) {
+        field = next
+        viewModel.onTextChange(next.text)
+    }
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
@@ -211,6 +221,8 @@ fun EditorScreen(
                     resultStyle = resultStyle,
                     focusRequester = focusRequester,
                     onCopy = { copy(it) },
+                    engine = engine,
+                    cursorLine = cursorLine,
                 )
             }
 
@@ -272,8 +284,11 @@ fun EditorScreen(
                 ) {
                     currentResult?.let { r -> ResultPill(r.display!!, resultStyle, onCopy = { copy(r.display!!) }) }
                 }
+                AnimatedVisibility(visible = imeVisible && suggestions.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
+                    SuggestionBar(suggestions, onPick = { commit(accept(field, it)) })
+                }
                 AnimatedVisibility(visible = imeVisible, enter = fadeIn(), exit = fadeOut()) {
-                    KeyboardAccessory(onInsert = { snippet -> field = insert(field, snippet) })
+                    KeyboardAccessory(onInsert = { snippet -> commit(insert(field, snippet)) })
                 }
             }
         }
@@ -290,13 +305,15 @@ private fun PadEditor(
     resultStyle: TextStyle,
     focusRequester: FocusRequester,
     onCopy: (String) -> Unit,
+    engine: Engine,
+    cursorLine: Int,
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var widthPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     // Results get about a third of the width; text wraps before them so nothing overlaps.
     val resultWidth = with(density) { (widthPx * 0.42f).toDp() }.coerceIn(110.dp, 280.dp)
-    val highlighter = remember(colors) { NoteHighlighter(colors, Engine()) }
+    val highlighter = remember(colors, cursorLine) { NoteHighlighter(colors, engine, cursorLine) }
 
     Box(
         Modifier
@@ -341,6 +358,9 @@ private fun PadEditor(
             lineStart = text.indexOf('\n', start).let { if (it < 0) text.length else it + 1 }
             val display = r.display ?: return@forEachIndexed
             if (r.kind == LineKind.ERROR || start > laidOut) return@forEachIndexed
+            // Only lines with "=" show their total; other lines stay plain text.
+            val end = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+            if (!text.substring(start, end).contains('=')) return@forEachIndexed
             val line = l.getLineForOffset(start)
             val top = l.getLineTop(line)
             val height = with(density) { (l.getLineBottom(line) - top).toDp() }
@@ -469,7 +489,12 @@ private fun insert(field: TextFieldValue, snippet: String): TextFieldValue {
  * so a word is only coloured as a variable once an earlier line has defined it. `# headings`
  * become large and bold with a faint marker; comments and labels recede.
  */
-private class NoteHighlighter(private val colors: ExtendedColors, private val engine: Engine) : VisualTransformation {
+private class NoteHighlighter(
+    private val colors: ExtendedColors,
+    private val engine: Engine,
+    /** Line the cursor is on: its heading markers stay visible, all others are hidden. */
+    private val cursorLine: Int,
+) : VisualTransformation {
     private var cachedText: String? = null
     private var cachedSpans: List<SyntaxSpan> = emptyList()
 
@@ -484,12 +509,24 @@ private class NoteHighlighter(private val colors: ExtendedColors, private val en
             append(raw)
             for (span in cachedSpans) {
                 if (span.end > raw.length) continue
+                val plain = span.role == SyntaxRole.HEADER || span.role == SyntaxRole.COMMENT || span.role == SyntaxRole.LABEL
+                val lineStart = raw.lastIndexOf('\n', span.start - 1) + 1
+                val lineEnd = raw.indexOf('\n', span.start).let { if (it < 0) raw.length else it }
+                // Calculation colours only apply to lines with "=", so the rest reads as normal text.
+                if (!plain && !raw.substring(lineStart, lineEnd).contains('=')) continue
                 when (span.role) {
                     SyntaxRole.HEADER -> {
                         val hashes = raw.substring(span.start, span.end).takeWhile { it == '#' }.length
                         val size = if (hashes == 1) 26.sp else 21.sp
                         addStyle(SpanStyle(fontFamily = GeistSerif, fontWeight = FontWeight.Bold, fontSize = size, letterSpacing = (-0.3).sp, color = colors.label), span.start, span.end)
-                        addStyle(SpanStyle(color = colors.tertiaryLabel), span.start, span.start + hashes)
+                        val headerLine = raw.substring(0, span.start).count { it == '\n' }
+                        val marker = if (headerLine == cursorLine) {
+                            SpanStyle(color = colors.tertiaryLabel)
+                        } else {
+                            // Hidden: near-zero size and fully transparent, so the layout stays put.
+                            SpanStyle(color = androidx.compose.ui.graphics.Color.Transparent, fontSize = 0.1.sp)
+                        }
+                        addStyle(marker, span.start, span.start + hashes)
                     }
                     SyntaxRole.COMMENT, SyntaxRole.LABEL -> addStyle(SpanStyle(color = colors.secondaryLabel), span.start, span.end)
                     SyntaxRole.NUMBER -> addStyle(SpanStyle(color = syntax.number), span.start, span.end)
@@ -507,8 +544,49 @@ private class NoteHighlighter(private val colors: ExtendedColors, private val en
         return TransformedText(styled, OffsetMapping.Identity)
     }
 
-    override fun equals(other: Any?) = other is NoteHighlighter && other.colors == colors
-    override fun hashCode() = colors.hashCode()
+    override fun equals(other: Any?) = other is NoteHighlighter && other.colors == colors && other.cursorLine == cursorLine
+    override fun hashCode() = 31 * colors.hashCode() + cursorLine
+}
+
+private fun lineAt(text: String, index: Int): String = text.split('\n').getOrElse(index) { "" }
+
+/** The text after replacing what the suggestion covers, with the cursor placed after it. */
+private fun accept(field: TextFieldValue, s: Suggestion): TextFieldValue {
+    val from = s.replaceStart.coerceIn(0, field.text.length)
+    val to = field.selection.max.coerceIn(from, field.text.length)
+    val text = field.text.substring(0, from) + s.text + field.text.substring(to)
+    return field.copy(text = text, selection = TextRange(from + s.text.length))
+}
+
+/** Completions above the key bar: tap to insert the name, with its value when it has one. */
+@Composable
+private fun SuggestionBar(suggestions: List<Suggestion>, onPick: (Suggestion) -> Unit) {
+    val c = IntelliNoteTheme.colors
+    Row(
+        Modifier
+            .height(44.dp)
+            .glass(RoundedCornerShape(percent = 50))
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        suggestions.forEach { s ->
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(percent = 50))
+                    .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(s) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(s.text.trim(), style = Typo.code.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), color = c.label)
+                s.preview?.let { value ->
+                    Spacer(Modifier.width(8.dp))
+                    Text(value, style = ResultPixelStyle.copy(fontSize = 14.sp), color = c.syntax.variable)
+                }
+            }
+        }
+    }
 }
 
 private fun formatEditedDate(context: Context, millis: Long): String {
