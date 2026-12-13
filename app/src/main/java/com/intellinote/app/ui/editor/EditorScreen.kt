@@ -55,7 +55,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
@@ -212,8 +211,14 @@ fun EditorScreen(
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val barHeight = statusTop + 60.dp
-    val titleScrolledUp by remember { derivedStateOf { titleBottomPx < with(density) { barHeight.toPx() } } }
-    val barTitleAlpha by animateFloatAsState(if (titleScrolledUp) 1f else 0f, label = "barTitleAlpha")
+    // 0 while the big title sits below the bar, 1 once it has scrolled fully under it.
+    // Drives the crossfade: the large title fades out as the bar's title fades in, with no jump.
+    val collapse by remember {
+        derivedStateOf {
+            val fadeRange = with(density) { 40.dp.toPx() }
+            ((with(density) { barHeight.toPx() } - titleBottomPx) / fadeRange).coerceIn(0f, 1f)
+        }
+    }
 
     ProvideGlass {
         Box(Modifier.fillMaxSize().background(colors.background)) {
@@ -225,7 +230,7 @@ fun EditorScreen(
                     .background(colors.background)
                     .imePadding()
                     .verticalScroll(scroll)
-                    .padding(top = statusTop + 52.dp),
+                    .padding(top = statusTop + 72.dp),
             ) {
                 // Header: a large editable title, then the date and the note's size.
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -239,6 +244,7 @@ fun EditorScreen(
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer { alpha = 1f - collapse }
                             .onGloballyPositioned { titleBottomPx = it.boundsInRoot().bottom }
                             .onFocusChanged { focus ->
                                 if (titleFocused && !focus.isFocused) viewModel.rename(titleField.text)
@@ -257,7 +263,7 @@ fun EditorScreen(
                         metaLine,
                         style = Typo.codeSmall,
                         color = colors.secondaryLabel,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
+                        modifier = Modifier.graphicsLayer { alpha = 1f - collapse }.padding(top = 6.dp, bottom = 14.dp),
                     )
                 }
                 PadEditor(
@@ -279,16 +285,15 @@ fun EditorScreen(
             // Top: scroll-edge fade + floating glass controls.
             // Frosted strip behind the title bar, shown only once the title has scrolled under it
             // so the text beneath stays readable. Otherwise the page is left unblurred.
-            AnimatedVisibility(
-                visible = titleScrolledUp,
-                modifier = Modifier.align(Alignment.TopCenter),
-                enter = fadeIn(),
-                exit = fadeOut(),
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(statusTop + 64.dp)
+                    .graphicsLayer { alpha = collapse },
             ) {
-                Box(Modifier.fillMaxWidth().height(statusTop + 64.dp)) {
-                    Box(Modifier.fillMaxSize().glassBlur())
-                    ScrollEdgeFade(top = true, height = statusTop + 64.dp, color = colors.background, modifier = Modifier.align(Alignment.TopCenter))
-                }
+                Box(Modifier.fillMaxSize().glassBlur())
+                ScrollEdgeFade(top = true, height = statusTop + 64.dp, color = colors.background, modifier = Modifier.align(Alignment.TopCenter))
             }
             Row(
                 Modifier
@@ -308,7 +313,7 @@ fun EditorScreen(
                         color = colors.label,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = barTitleAlpha },
+                        modifier = Modifier.graphicsLayer { alpha = collapse },
                     )
                 }
                 if (imeVisible) {
