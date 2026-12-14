@@ -93,7 +93,7 @@ repository secrets: `KEYSTORE_BASE64` (`base64 -w0 release.jks`), `KEYSTORE_PASS
 Play track. Run it by hand from Actions → *Play upload* and pick the track. It refuses to run
 without the keystore secrets above. It also needs `PLAY_SERVICE_ACCOUNT_JSON`, the JSON key of a
 Google Cloud service account with release access to the app in Play Console. Play only accepts
-uploads whose version code is higher than every earlier one; the workflow uses `100000 + run number`.
+uploads whose version code is higher than every earlier one; the workflow uses `200000 + run number`, above the manual builds (100001 and 100100 are already used).
 
 One-time setup: the first AAB for a new app must be uploaded by hand in Play Console. Also create
 a `google-play` environment in the repo settings (optionally with required reviewers) to gate uploads.

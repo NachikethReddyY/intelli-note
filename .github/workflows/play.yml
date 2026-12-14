@@ -44,10 +44,10 @@ jobs:
           java-version: 17
 
       # Play requires a versionCode higher than every earlier upload. This workflow has its own
-      # run counter, so it uses a separate range (100000 + run number) that stays above the small
-      # numbers the GitHub Release workflow uses.
+      # run counter, so it uses a separate range (200000 + run number) that stays above the small
+      # numbers the GitHub Release workflow uses. Manual builds use 100xxx, so this stays above them.
       - name: Version code
-        run: echo "VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "VERSION_CODE=$((200000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
 
       # Without these secrets the bundle would be signed with the debug key, which Play rejects.
       - name: Signing key
