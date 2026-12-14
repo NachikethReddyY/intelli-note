@@ -19,7 +19,7 @@ SYSTEM_IMAGE="${SYSTEM_IMAGE:-system-images;android-35;google_apis;arm64-v8a}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}"
 
 # 1. Make sure the image is installed.
-if [ ! -d "$ANDROID_HOME/${SYSTEM_IMAGE//;//}" ]; then
+if [[ ! -d "$ANDROID_HOME/${SYSTEM_IMAGE//;//}" ]]; then
   echo "System image missing; installing $SYSTEM_IMAGE"
   yes | sdkmanager --licenses >/dev/null 2>&1 || true
   sdkmanager "$SYSTEM_IMAGE"
@@ -51,12 +51,12 @@ EMU_PID=$!
 echo "Waiting up to ${BOOT_TIMEOUT}s for boot (log: ${TMPDIR:-/tmp}/intellinote-emulator.log)"
 adb wait-for-device
 SECONDS=0
-until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
   if ! kill -0 "$EMU_PID" 2>/dev/null; then
     echo "Emulator exited early. See the log above." >&2
     exit 1
   fi
-  if [ "$SECONDS" -ge "$BOOT_TIMEOUT" ]; then
+  if [[ "$SECONDS" -ge "$BOOT_TIMEOUT" ]]; then
     echo "Timed out waiting for boot." >&2
     exit 1
   fi
