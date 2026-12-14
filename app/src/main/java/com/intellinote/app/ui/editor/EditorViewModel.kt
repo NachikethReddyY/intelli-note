@@ -6,11 +6,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.intellinote.app.data.PadRepository
-import com.intellinote.app.data.UNTITLED
 import com.intellinote.app.settings.AppSettings
 import com.intellinote.engine.Engine
 import com.intellinote.engine.Formatter
-import com.intellinote.engine.LineResult
 import com.intellinote.engine.units.UnitRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +39,7 @@ data class EditorState(
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class EditorViewModel(
-    private val padId: Long,
+    val padId: Long,
     private val repo: PadRepository,
     settings: Flow<AppSettings>,
     rates: Flow<Map<String, Double>>,
@@ -62,13 +60,16 @@ class EditorViewModel(
         .map { UnitRegistry.default().withRates(it) }
         .flowOn(Dispatchers.Default)
 
-    /** One [LineResult] per line of the current text. */
-    val results: StateFlow<List<LineResult>> = combine(text.filterNotNull(), settings, registry) { t, s, r -> Triple(t, s, r) }
-        .mapLatest { (t, s, r) ->
-            Engine(registry = r, formatter = Formatter(s.decimalPlaces, s.thousandsSeparator)).evaluate(t)
-        }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    // The editor and export share a snapshot. Never apply old line numbers to a newer edit.
+    data class Answers(val source: String, val lines: Map<Int, String>)
+
+    val unitRegistry = registry.stateIn(viewModelScope, SharingStarted.Eagerly, UnitRegistry.default())
+    val results = combine(text.filterNotNull(), settings, unitRegistry) { source, prefs, units ->
+        Triple(source, prefs, units)
+    }.mapLatest { (source, prefs, units) ->
+        val engine = Engine(units, Formatter(prefs.decimalPlaces, prefs.thousandsSeparator))
+        Answers(source, engine.sideResults(source))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, Answers("", emptyMap()))
 
     init {
         viewModelScope.launch {
@@ -79,7 +80,7 @@ class EditorViewModel(
             _state.value = EditorState(
                 loaded = true,
                 text = body,
-                title = pad?.title.orEmpty(),
+                title = pad?.name.orEmpty(),
                 pinned = pad?.pinned ?: false,
                 updatedAt = pad?.updatedAt ?: System.currentTimeMillis(),
             )
@@ -95,11 +96,12 @@ class EditorViewModel(
         text.value = newText
     }
 
-    /** Renames the note; a blank name becomes "Untitled Note". */
+    /** Renames the note; a blank name restores the first-line title. */
     fun rename(name: String) {
-        val clean = name.trim().take(80).ifEmpty { UNTITLED }
+        val clean = name.trim().take(80)
+        if (clean == _state.value.title) return
         _state.value = _state.value.copy(title = clean, updatedAt = System.currentTimeMillis())
-        viewModelScope.launch { repo.rename(padId, clean) }
+        appScope.launch { repo.rename(padId, clean) }
     }
 
     fun togglePin() {
@@ -111,6 +113,13 @@ class EditorViewModel(
     fun delete() {
         lastSaved = _state.value.text // prevent a save racing the delete
         appScope.launch { repo.moveToTrash(padId) }
+    }
+
+    fun newNote(onCreated: (Long) -> Unit) {
+        viewModelScope.launch {
+            flush()
+            onCreated(repo.createPad(folderId = repo.getPad(padId)?.folderId))
+        }
     }
 
     fun duplicate(onCreated: (Long) -> Unit) {
@@ -134,7 +143,7 @@ class EditorViewModel(
         appScope.launch {
             when {
                 !loaded -> Unit
-                body.isBlank() -> repo.deletePermanently(padId)
+                body.isBlank() && _state.value.title.isBlank() && !repo.hasMedia(padId) -> repo.deletePermanently(padId)
                 body != lastSaved -> repo.updateBody(padId, body)
             }
         }

@@ -21,6 +21,7 @@ data class PadEntity(
     val deletedAt: Long? = null,
     /** The note's own title. Empty for older notes, which fall back to their first line. */
     @ColumnInfo(defaultValue = "''") val name: String = "",
+    val folderId: Long? = null,
 )
 
 fun PadEntity.toPad(): Pad = Pad(
@@ -30,4 +31,5 @@ fun PadEntity.toPad(): Pad = Pad(
     createdAt = createdAt,
     updatedAt = updatedAt,
     name = name,
+    folderId = folderId,
 )

@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -34,12 +32,19 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.intellinote.app.ui.theme.ExtendedColors
@@ -47,8 +52,8 @@ import com.intellinote.app.ui.theme.IntelliNoteTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeChild
 import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 
 /*
  * Liquid Glass (iOS 26 HIG) for Compose.
@@ -82,17 +87,43 @@ fun Modifier.glassSource(): Modifier {
 
 private fun glassStyle(c: ExtendedColors) = HazeStyle(
     backgroundColor = c.background,
-    tints = listOf(HazeTint(if (c.dark) Color(0x52262628) else Color(0x8CFFFFFF))),
+    tints = listOf(HazeTint(if (c.dark) Color(0xAB292823) else Color(0x9FFFFFFF))),
     blurRadius = 22.dp,
     noiseFactor = 0f,
-    fallbackTint = HazeTint(if (c.dark) Color(0xE6252527) else Color(0xEBF7F7F9)),
+    fallbackTint = HazeTint(if (c.dark) Color(0xF0282724) else Color(0xF5FFFFFF)),
 )
 
 /** Specular rim: brighter at the top-left, fading — reads as a lit glass edge. */
 private fun rim(c: ExtendedColors) = Brush.linearGradient(
     if (c.dark) listOf(Color(0x59FFFFFF), Color(0x14FFFFFF), Color(0x2EFFFFFF))
-    else listOf(Color(0xF2FFFFFF), Color(0x66FFFFFF), Color(0xB3FFFFFF)),
+    else listOf(Color(0x12423E34), Color(0x0E423E34), Color(0x16423E34)),
 )
+
+// Cache the soft outer shadow separately from the clipped blur surface. Android's
+// elevation shadow can vanish at the edge of a hardware layer on white backgrounds.
+private fun Modifier.softShadow(shape: Shape, elevation: Dp) = drawWithCache {
+    val radius = elevation.toPx()
+    val inset = kotlin.math.ceil(radius * 2f).toInt()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val corner = (outline as? androidx.compose.ui.graphics.Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
+    if (radius <= 0f || size.minDimension <= 0f) return@drawWithCache onDrawBehind {}
+    val bitmap = android.graphics.Bitmap.createBitmap(
+        size.width.toInt() + 2 * inset, size.height.toInt() + 2 * inset, android.graphics.Bitmap.Config.ARGB_8888)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        setShadowLayer(radius, 0f, radius * .2f, 0x18000000)
+    }
+    val rect = android.graphics.RectF(0f, 0f, size.width, size.height)
+    android.graphics.Canvas(bitmap).apply {
+        translate(inset.toFloat(), inset.toFloat())
+        drawRoundRect(rect, corner, corner, paint)
+        paint.clearShadowLayer()
+        paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        drawRoundRect(rect, corner, corner, paint)
+    }
+    val shadowImage = bitmap.asImageBitmap()
+    onDrawBehind { drawImage(shadowImage, dstOffset = IntOffset(-inset, -inset)) }
+}
 
 /** Applies the glass material (shadow, blur, tint, rim) in [shape]. */
 @Composable
@@ -100,10 +131,18 @@ fun Modifier.glass(shape: Shape = CircleShape, elevation: Dp = 10.dp): Modifier 
     val c = IntelliNoteTheme.colors
     val state = LocalGlassState.current
     return this
-        .shadow(elevation, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = if (c.dark) 0.5f else 0.16f))
+        .then(if (c.dark) Modifier.shadow(elevation, shape) else Modifier.softShadow(shape, elevation))
         .clip(shape)
         .then(if (state != null) Modifier.hazeChild(state, style = glassStyle(c)) else Modifier)
         .border(if (c.dark) 0.6.dp else 0.8.dp, rim(c), shape)
+}
+
+/** A warm edge and translucent wash distinguish the bottom tools from navigation. */
+@Composable
+fun Modifier.toolGlass(): Modifier {
+    val c = IntelliNoteTheme.colors
+    val wash = Brush.verticalGradient(if (c.dark) listOf(Color(0x0CFFFFFF), Color.Transparent) else listOf(Color(0x70FFFFFF), c.yellow.copy(alpha = .05f)))
+    return glass(CircleShape).background(wash).border(1.dp, c.yellow.copy(alpha = if (c.dark) .12f else .18f), CircleShape)
 }
 
 /** Backdrop blur only (no rim or shadow): a frosted strip behind bars such as the editor's title. */
@@ -114,10 +153,10 @@ fun Modifier.glassBlur(): Modifier {
     // A light blur: enough to keep text readable under the bar without looking heavy.
     val style = HazeStyle(
         backgroundColor = c.background,
-        tints = listOf(HazeTint(if (c.dark) Color(0x52262628) else Color(0x8CFFFFFF))),
+        tints = listOf(HazeTint(if (c.dark) Color(0xAB292823) else Color(0x9FFFFFFF))),
         blurRadius = 10.dp,
         noiseFactor = 0f,
-        fallbackTint = HazeTint(if (c.dark) Color(0xE6252527) else Color(0xEBF7F7F9)),
+        fallbackTint = HazeTint(if (c.dark) Color(0xF0282724) else Color(0xF5FFFFFF)),
     )
     return this.hazeChild(state, style = style)
 }
@@ -141,7 +180,7 @@ private fun Modifier.glassPress(source: MutableInteractionSource): Modifier {
     return scale(s)
 }
 
-/** 44pt circular glass button. */
+/** Circular glass button with a 48dp touch target. */
 @Composable
 fun GlassCircleButton(
     icon: ImageVector,
@@ -149,7 +188,7 @@ fun GlassCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = IntelliNoteTheme.colors.label,
-    size: Dp = 44.dp,
+    size: Dp = 48.dp,
     /** Optical nudge for left-heavy glyphs such as the back chevron. */
     iconOffset: Dp = 0.dp,
 ) {
@@ -159,7 +198,7 @@ fun GlassCircleButton(
             .glassPress(source)
             .size(size)
             .glass(CircleShape)
-            .clickable(source, indication = null, onClickLabel = contentDescription, onClick = onClick),
+            .clickable(source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription, tint = tint, modifier = Modifier.offset(x = iconOffset).size(22.dp)) }
 }
@@ -173,20 +212,20 @@ fun GlassPrimaryButton(icon: ImageVector, contentDescription: String, onClick: (
         modifier
             .glassPress(source)
             .size(size)
-            .shadow(12.dp, CircleShape, spotColor = c.tint.copy(alpha = 0.5f))
+            .shadow(12.dp, CircleShape, spotColor = c.yellow.copy(alpha = 0.62f))
             .clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(c.tint.copy(alpha = 0.92f), c.tint)))
+            .background(Brush.verticalGradient(listOf(c.yellow.copy(alpha = 0.82f), c.yellow)))
             .border(0.8.dp, Brush.linearGradient(listOf(Color(0x99FFFFFF), Color(0x1AFFFFFF))), CircleShape)
-            .clickable(source, indication = null, onClickLabel = contentDescription, onClick = onClick),
+            .clickable(source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(24.dp)) }
+    ) { Icon(icon, contentDescription, tint = Color(0xFF231B0C), modifier = Modifier.size(25.dp)) }
 }
 
 /** A capsule grouping several glass buttons (e.g. share + more), 44pt tall. */
 @Composable
 fun GlassCapsule(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
-        modifier.height(44.dp).glass(RoundedCornerShape(percent = 50)).padding(horizontal = 4.dp),
+        modifier.height(48.dp).glass(RoundedCornerShape(percent = 50)).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         content = content,
@@ -200,10 +239,10 @@ fun GlassCapsuleItem(icon: ImageVector, contentDescription: String, onClick: () 
     val pressed by source.collectIsPressedAsState()
     Box(
         Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(if (pressed) IntelliNoteTheme.colors.fill else Color.Transparent)
-            .clickable(source, indication = null, onClickLabel = contentDescription, onClick = onClick),
+            .clickable(source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(22.dp)) }
 }
@@ -214,67 +253,57 @@ fun GlassCapsuleItem(icon: ImageVector, contentDescription: String, onClick: () 
  */
 @Composable
 fun ScrollEdgeFade(top: Boolean, height: Dp, modifier: Modifier = Modifier, color: Color = IntelliNoteTheme.colors.groupedBackground) {
-    // The far end is fully transparent black (0,0,0,0) so the fade blends smoothly into content.
-    val clear = Color(0x00000000)
+    val clear = color.copy(alpha = 0f)
     val stops = if (top) listOf(color.copy(alpha = 0.94f), color.copy(alpha = 0.7f), clear)
     else listOf(clear, color.copy(alpha = 0.7f), color.copy(alpha = 0.94f))
     Box(modifier.fillMaxWidth().height(height).background(Brush.verticalGradient(stops)))
 }
 
-/**
- * Floating glass search field (iOS 26 Notes puts search at the bottom). When [collapsed]
- * it shrinks to a 48pt glass circle showing only the magnifier; tapping expands it.
- */
+/** Persistent search field in the floating bottom toolbar. */
 @Composable
 fun GlassSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
-    collapsed: Boolean,
-    onExpand: () -> Unit,
+    onFocusChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Search",
-    focusRequester: androidx.compose.ui.focus.FocusRequester = remember { androidx.compose.ui.focus.FocusRequester() },
 ) {
     val c = IntelliNoteTheme.colors
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val width by androidx.compose.animation.core.animateDpAsState(
-        if (collapsed) 48.dp else 2000.dp,
-        spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-        label = "searchWidth",
-    )
+    val requester = remember { androidx.compose.ui.focus.FocusRequester() }
     Row(
         modifier
-            .widthIn(max = width)
             .height(48.dp)
-            .glass(RoundedCornerShape(percent = 50))
-            .clickable(remember { MutableInteractionSource() }, indication = null) {
-                onExpand(); focusRequester.requestFocus()
-            }
-            .padding(horizontal = 14.dp),
+            .clip(CircleShape)
+            .background(c.background.copy(alpha = .6f))
+            .clickable(remember { MutableInteractionSource() }, indication = null) { requester.requestFocus() }
+            .padding(start = 18.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Rounded.Search, "Search", tint = c.secondaryLabel, modifier = Modifier.size(22.dp))
-        if (!collapsed) {
-            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) androidx.compose.material3.Text(placeholder, style = com.intellinote.app.ui.theme.IosType.body, color = c.secondaryLabel, maxLines = 1)
-                androidx.compose.foundation.text.BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = com.intellinote.app.ui.theme.IosType.body.copy(color = c.label),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(c.tint),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                )
-            }
-            if (query.isNotEmpty()) {
-                Icon(
-                    Icons.Rounded.Cancel, "Clear", tint = c.tertiaryLabel,
-                    modifier = Modifier.size(20.dp).clip(CircleShape).clickable { onQueryChange("") },
-                )
-            }
+        Icon(Icons.Rounded.Search, null, tint = c.tint, modifier = Modifier.size(23.dp))
+        androidx.compose.foundation.text.BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = com.intellinote.app.ui.theme.IosType.body.copy(color = c.label),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(c.tint),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
+            modifier = Modifier.weight(1f).focusRequester(requester)
+                .onFocusChanged { onFocusChange(it.isFocused) }
+                .semantics { contentDescription = "Search notes" },
+            decorationBox = { inner ->
+                Box {
+                    if (query.isEmpty()) androidx.compose.material3.Text("Search notes", style = com.intellinote.app.ui.theme.IosType.body, color = c.secondaryLabel, maxLines = 1)
+                    inner()
+                }
+            },
+        )
+        if (query.isNotEmpty()) {
+            Icon(
+                Icons.Rounded.Cancel, "Clear search", tint = c.secondaryLabel,
+                modifier = Modifier.size(48.dp).clip(CircleShape).clickable { onQueryChange("") }.padding(13.dp),
+            )
         }
     }
 }

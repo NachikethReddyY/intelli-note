@@ -1,9 +1,13 @@
 package com.intellinote.app.ui.home
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.ui.unit.sp
+import com.intellinote.app.ui.theme.GeistSerif
+import com.intellinote.app.ui.theme.Typo
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,20 +28,18 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -53,6 +55,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -63,27 +66,27 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.intellinote.app.data.Pad
-import com.intellinote.app.ui.components.GlassCircleButton
+import com.intellinote.app.ui.components.GlassCapsuleItem
+import com.intellinote.app.ui.components.toolGlass
 import com.intellinote.app.ui.components.GlassPrimaryButton
 import com.intellinote.app.ui.components.GlassSearchField
 import com.intellinote.app.ui.components.Hairline
@@ -97,18 +100,19 @@ import com.intellinote.app.ui.components.ProvideGlass
 import com.intellinote.app.ui.components.ScrollEdgeFade
 import com.intellinote.app.ui.components.SquareAndPencil
 import com.intellinote.app.ui.components.UpdateBanner
-import com.intellinote.app.update.UpdateState
 import com.intellinote.app.ui.components.glass
+import com.intellinote.app.ui.components.glassBlur
 import com.intellinote.app.ui.components.glassSource
 import com.intellinote.app.ui.components.highlight
 import com.intellinote.app.ui.theme.IntelliNoteTheme
 import com.intellinote.app.ui.theme.IosType
-import kotlinx.coroutines.launch
+import com.intellinote.app.update.UpdateState
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.launch
 
 private const val DAY_MS = 86_400_000L
 
@@ -128,8 +132,19 @@ fun HomeScreen(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val pads by viewModel.pads.collectAsStateWithLifecycle()
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
-    val total by viewModel.totalCount.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
+    val folderId by viewModel.folder.collectAsStateWithLifecycle()
+    val currentFolder = folders.find { it.id == folderId }
+    var showFolders by remember { mutableStateOf(false) }
+    var moveNote by remember { mutableStateOf<Pad?>(null) }
+    if (showFolders || moveNote != null) {
+        FolderSheet(viewModel, folders, folderId, moveNote) {
+            showFolders = false
+            moveNote = null
+        }
+    }
 
+    var searchFocused by remember { mutableStateOf(false) }
     val searching = query.isNotBlank()
     val now = System.currentTimeMillis()
     val today = localDay(now)
@@ -144,24 +159,14 @@ fun HomeScreen(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val listState = rememberLazyListState()
-    val titleVisible by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    val density = LocalDensity.current
+    val titleVisible by remember(density) {
+        val threshold = with(density) { 44.dp.roundToPx() }
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > threshold }
     }
-    val inlineTitleAlpha by animateFloatAsState(if (titleVisible) 1f else 0f, tween(160), label = "inlineTitle")
-
-    // Search collapses to a glass circle while the user scrolls down, and expands on scroll up.
-    val scrollingDown = remember { mutableStateOf(false) }
-    val nestedScroll = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -6f) scrollingDown.value = true
-                else if (available.y > 6f) scrollingDown.value = false
-                return Offset.Zero
-            }
-        }
+    LaunchedEffect(query, folderId) {
+        listState.scrollToItem(0)
     }
-    // Always expanded at the top of the list or while a query is being typed.
-    val searchCollapsed = scrollingDown.value && query.isEmpty() && listState.canScrollBackward
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -183,20 +188,31 @@ fun HomeScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .nestedScroll(nestedScroll)
                 .background(colors.groupedBackground),
         ) {
             // Content: scrolls underneath the floating glass chrome.
-            Box(Modifier.fillMaxSize().glassSource().background(colors.groupedBackground)) {
+            Box(Modifier.fillMaxSize().glassSource().background(colors.groupedBackground).imePadding()) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        top = statusTop + 56.dp,
+                        top = statusTop + 28.dp,
                         bottom = navBottom + 96.dp,
                     ),
                 ) {
-                    item(key = "title") { TitleRow(total) }
+                    item(key = "title") {
+                        TitleRow(if (searching) "Results" else "Inteli Note", pads.size)
+                        Row(
+                            Modifier.padding(start = 12.dp).clip(RoundedCornerShape(16.dp))
+                                .clickable { showFolders = true }.padding(horizontal = 10.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(currentFolder?.name ?: "All notes", style = IosType.callout,
+                                color = colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false))
+                            Icon(Icons.Rounded.ExpandMore, "Folders", tint = colors.secondaryLabel, modifier = Modifier.size(20.dp))
+                        }
+                    }
                     if (update.available != null && !update.dismissed && !searching) {
                         item(key = "update") {
                             UpdateBanner(
@@ -210,7 +226,7 @@ fun HomeScreen(
 
                     if (searching) {
                         if (pads.isNotEmpty()) {
-                            item(key = "top-hits") { IosSectionHeader("Top Hits") }
+                            item(key = "gap") { Spacer(Modifier.height(18.dp)) }
                             item(key = "results") {
                                 NoteGroup(
                                     pads = pads,
@@ -220,6 +236,7 @@ fun HomeScreen(
                                     modifier = Modifier.animateItem(),
                                     onOpen = { onOpenPad(it.id) },
                                     onTogglePin = viewModel::togglePin,
+                                    onMove = { moveNote = it },
                                     onDuplicate = viewModel::duplicate,
                                     onDelete = ::deletePad,
                                 )
@@ -237,6 +254,7 @@ fun HomeScreen(
                                     modifier = Modifier.padding(bottom = 4.dp).animateItem(),
                                     onOpen = { onOpenPad(it.id) },
                                     onTogglePin = viewModel::togglePin,
+                                    onMove = { moveNote = it },
                                     onDuplicate = viewModel::duplicate,
                                     onDelete = ::deletePad,
                                 )
@@ -244,42 +262,32 @@ fun HomeScreen(
                         }
                     }
 
-                    if (loaded && pads.isEmpty()) {
+                    if (loaded && pads.isEmpty() && !searching) {
+                        item(key = "empty-folder") {
+                            IosEmptyState(
+                                title = "No notes yet",
+                                message = "Tap compose to start writing.",
+                            )
+                        }
+                    }
+                    if (loaded && pads.isEmpty() && searching) {
                         item(key = "empty") {
-                            if (searching) {
-                                IosEmptyState(
-                                    title = "No Results",
-                                    message = "Check the spelling or try a new search.",
-                                    icon = Icons.Rounded.Search,
-                                )
-                            } else {
-                                IosEmptyState(
-                                    title = "No Notes",
-                                    message = "Tap the compose button to start a note. Every line can do math.",
-                                    icon = SquareAndPencil,
-                                )
-                            }
+                            IosEmptyState(
+                                title = "No matches",
+                                message = "Try a different word or check the spelling.",
+                                icon = Icons.Rounded.Search,
+                            )
                         }
                     }
                 }
             }
 
-            // Top overlay: scroll-edge fade, inline title once the large title scrolls away, Settings.
-            ScrollEdgeFade(top = true, height = statusTop + 64.dp, modifier = Modifier.align(Alignment.TopCenter))
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(top = statusTop)
-                    .padding(horizontal = 16.dp)
-                    .height(56.dp),
-            ) {
-                Text(
-                    "IntelliNote",
-                    style = IosType.headline,
-                    color = colors.label,
-                    modifier = Modifier.align(Alignment.Center).alpha(inlineTitleAlpha),
-                )
+            if (titleVisible) {
+                Box(Modifier.fillMaxWidth().height(statusTop + 48.dp).glassBlur().padding(top = statusTop),
+                    contentAlignment = Alignment.Center) {
+                    Text(currentFolder?.name ?: if (searching) "Results" else "Inteli Note",
+                        style = IosType.headline, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
 
             // Bottom overlay: scroll-edge fade, search field, compose / cancel, and the snackbar.
@@ -290,40 +298,31 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    .toolGlass().padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Settings sits at the bottom, within thumb reach, beside search.
-                GlassCircleButton(
-                    icon = Icons.Outlined.Settings,
-                    contentDescription = "Settings",
-                    onClick = onOpenSettings,
-                    size = 48.dp,
-                )
-                GlassSearchField(
-                    query = query,
-                    onQueryChange = viewModel::onQueryChange,
-                    collapsed = searchCollapsed,
-                    onExpand = { scrollingDown.value = false },
-                    modifier = Modifier.weight(1f, fill = !searchCollapsed),
-                )
-                if (searchCollapsed) Spacer(Modifier.weight(1f))
-                if (query.isNotEmpty()) {
-                    GlassCircleButton(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = "Cancel search",
-                        onClick = {
-                            viewModel.onQueryChange("")
-                            focusManager.clearFocus()
-                        },
-                        size = 48.dp,
+                if (!searchFocused && query.isEmpty()) {
+                    GlassCapsuleItem(Icons.Outlined.Settings, "Settings", onOpenSettings, tint = colors.tint)
+                }
+                GlassSearchField(query, viewModel::onQueryChange, { searchFocused = it }, Modifier.weight(1f))
+                if (searchFocused || query.isNotEmpty()) {
+                    Text(
+                        "Cancel", style = IosType.headline, color = colors.tint,
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                            .clickable {
+                                viewModel.onQueryChange("")
+                                focusManager.clearFocus()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 } else {
                     GlassPrimaryButton(
                         icon = SquareAndPencil,
                         contentDescription = "New note",
                         onClick = onNewPad,
+                        size = 48.dp,
                     )
                 }
             }
@@ -333,6 +332,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
+                    .imePadding()
                     .padding(bottom = 76.dp),
             ) { data -> GlassSnackbar(data) }
         }
@@ -373,6 +373,7 @@ private fun NoteGroup(
     modifier: Modifier,
     onOpen: (Pad) -> Unit,
     onTogglePin: (Pad) -> Unit,
+    onMove: (Pad) -> Unit,
     onDuplicate: (Pad) -> Unit,
     onDelete: (Pad) -> Unit,
 ) {
@@ -386,11 +387,12 @@ private fun NoteGroup(
                     is24h = is24h,
                     onOpen = { onOpen(pad) },
                     onTogglePin = { onTogglePin(pad) },
+                    onMove = { onMove(pad) },
                     onDuplicate = { onDuplicate(pad) },
                     onDelete = { onDelete(pad) },
                 )
             }
-            if (index < pads.lastIndex) Hairline(inset = 16.dp)
+            if (index < pads.lastIndex) Hairline(inset = 18.dp)
         }
     }
 }
@@ -404,6 +406,7 @@ private fun NoteRow(
     is24h: Boolean,
     onOpen: () -> Unit,
     onTogglePin: () -> Unit,
+    onMove: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -452,47 +455,21 @@ private fun NoteRow(
                         menuOpen = true
                     },
                 )
-                .padding(horizontal = 16.dp, vertical = 11.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                val hasTitle = pad.title.isNotEmpty()
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (hasTitle) highlight(pad.title, query, colors.tint) else AnnotatedString("New Note"),
-                        style = IosType.headline,
-                        color = colors.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        highlight(pad.title.ifEmpty { "New Note" }, query, colors.tint),
+                        style = IosType.headline, color = colors.label, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
-                    if (pad.pinned) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            Icons.Rounded.PushPin,
-                            contentDescription = "Pinned",
-                            tint = colors.orange,
-                            modifier = Modifier.size(15.dp).rotate(45f),
-                        )
-                    }
-                }
-                val detail = buildAnnotatedString {
-                    // timestamps are numbers → mono
-                    withStyle(SpanStyle(fontFamily = com.intellinote.app.ui.theme.GeistMono, fontSize = 14.sp, fontFeatureSettings = "tnum")) {
-                        append(rowDate(pad.updatedAt, today, is24h))
-                    }
-                    append("  ")
-                    if (pad.preview.isEmpty()) {
-                        withStyle(SpanStyle(color = colors.tertiaryLabel)) { append("No additional text") }
-                    } else {
-                        append(highlight(pad.preview, query, colors.tint))
-                    }
+                    Text(rowDate(pad.updatedAt, today, is24h), style = IosType.caption1, color = colors.secondaryLabel)
                 }
                 Text(
-                    text = detail,
-                    style = IosType.subheadline,
-                    color = colors.secondaryLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    highlight(pad.preview.ifEmpty { "No additional text" }, query, colors.tint),
+                    style = IosType.subheadline, color = colors.secondaryLabel,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -504,6 +481,11 @@ private fun NoteRow(
                         title = if (pad.pinned) "Unpin Note" else "Pin Note",
                         icon = Icons.Outlined.PushPin,
                         onClick = onTogglePin,
+                    ),
+                    IosMenuItem(
+                        title = "Move to folder",
+                        icon = Icons.Outlined.Folder,
+                        onClick = onMove,
                     ),
                     IosMenuItem(
                         title = "Duplicate",
@@ -599,26 +581,21 @@ private fun rowDate(updatedAt: Long, today: Long, is24h: Boolean): String {
 }
 
 
-/** Large title "IntelliNote" with the note count set on the same baseline, at the trailing edge. */
 @Composable
-private fun TitleRow(total: Int) {
-    val colors = IntelliNoteTheme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = Ios.Margin, end = Ios.Margin + 4.dp, top = 2.dp, bottom = 4.dp),
-    ) {
+private fun TitleRow(title: String, total: Int) {
+    val c = IntelliNoteTheme.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
         Text(
-            "IntelliNote",
-            style = IosType.largeTitle,
-            color = colors.label,
-            modifier = Modifier.weight(1f).alignByBaseline(),
+            title, style = IosType.largeTitle.copy(fontFamily = GeistSerif, fontSize = 40.sp, lineHeight = 48.sp),
+            color = c.label, modifier = Modifier.weight(1f).alignByBaseline().semantics { heading() },
         )
-        Text(
-            total.toString(),
-            style = com.intellinote.app.ui.theme.Typo.display.copy(fontSize = 30.sp),
-            color = colors.secondaryLabel,
-            modifier = Modifier.alignByBaseline().semantics { contentDescription = if (total == 1) "1 note" else "$total notes" },
-        )
+        Row(
+            Modifier.alignByBaseline().clearAndSetSemantics { contentDescription = if (total == 1) "1 note" else "$total notes" },
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(total.toString(), style = Typo.display, color = c.secondaryLabel, modifier = Modifier.alignByBaseline())
+            Text(if (total == 1) "note" else "notes", style = IosType.footnote,
+                color = c.secondaryLabel, modifier = Modifier.alignByBaseline())
+        }
     }
 }

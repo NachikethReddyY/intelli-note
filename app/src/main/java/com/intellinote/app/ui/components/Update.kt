@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,19 +65,19 @@ fun UpdateButton(state: UpdateState, onUpdate: () -> Unit, modifier: Modifier = 
                 }
             }
         } else {
-            IosPressable(onClick = onUpdate, contentDescription = "Update IntelliNote") {
+            IosPressable(onClick = onUpdate, contentDescription = "Update Inteli Note") {
                 Box(
                     Modifier
-                        .height(30.dp)
+                        .height(36.dp)
                         .clip(CircleShape)
-                        .background(c.tint)
+                        .background(c.yellow)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         if (state.error != null) "Retry" else "Update",
                         style = IosType.subheadline.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
+                        color = Color.Black,
                     )
                 }
             }
@@ -108,15 +107,8 @@ fun UpdateBanner(state: UpdateState, onUpdate: () -> Unit, onDismiss: () -> Unit
             Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(c.tint),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text("Update Available", style = IosType.headline, color = c.label, maxLines = 1)
+                Text("Update available", style = IosType.headline, color = c.label)
                 Text(
                     updateStatusLine(state),
                     style = Typo.codeSmall,
@@ -131,10 +123,10 @@ fun UpdateBanner(state: UpdateState, onUpdate: () -> Unit, onDismiss: () -> Unit
                 Spacer(Modifier.width(8.dp))
                 IosPressable(onClick = onDismiss, contentDescription = "Not now") {
                     Box(
-                        Modifier.size(24.dp).clip(CircleShape).background(c.fill),
+                        Modifier.size(24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = null, tint = c.secondaryLabel, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = c.secondaryLabel, modifier = Modifier.size(20.dp))
                     }
                 }
             }

@@ -1,7 +1,7 @@
-# Intelli Note
+# Inteli Note
 
 **Notes that can do math.** An Android notes app where every line is also a calculator,
-inspired by [Numi](https://numi.app) and designed to Apple's Human Interface Guidelines
+inspired by [Numi](https://numi.app) and inspired by Apple's Human Interface Guidelines
 (iOS 26 Liquid Glass).
 
 ```
@@ -17,7 +17,7 @@ time in Tokyo                    Sun 19:00 JST
 
 ## Features
 
-- **Calculations inline.** Results appear right-aligned beside each line. Tap one to copy it.
+- **Calculations inline.** Type `12 × 4 =` to see 48 after the equals sign. Omit the final `=` to see the answer on the right. Press Enter to keep writing.
 - **Natural language.** Supports `20% of 50`, `5% off 100`, `$30 in EUR`, `72 °F to °C`,
   `3 GB in MB`, `10 km / 2 h`, `today + 2 weeks`, `time in Tokyo`, `255 in hex`, `sqrt 16`,
   `5!` and `1.2 million`.
@@ -28,19 +28,52 @@ time in Tokyo                    Sun 19:00 JST
 - **Multiple pads.** Pin, duplicate, swipe to delete (with undo), and share text from any app
   into a new pad.
 - **Full-text search.** Uses SQLite FTS4 with prefix matching and highlighted hits.
-- **Currency.** Covers 46 currencies, refreshed every 12 h from open.er-api.com. Built-in
-  rates are used when offline.
-- **Typography.** The whole Geist family ships with the app: Sans, Serif (4 styles),
-  Mono and Pixel (5 styles). Each family has a role: **Serif Bold** for headings (large titles
-  and `# headings`), **Sans** for the interface, **Mono** for numbers and code
-  (results, timestamps, keys), and **Pixel** for display moments (the note count, the live
-  result readout, empty states). Settings → Typography shows them together. You can still
-  pick the body font for notes.
-- **Liquid Glass design (iOS 26 HIG).** Controls float on blurred glass over the content.
-  The search bar sits at the bottom and shrinks to a circle as you scroll. Also: soft fades
-  at the screen edges, large titles, rounded inset groups, iOS switches and capsule segmented
-  controls, push/pop transitions, and light and dark modes. The blur uses
-  [Haze](https://github.com/chrisbanes/haze) on Android 12+; older devices get a frosted tint.
+- **Currency.** Covers 46 currencies, with optional refresh approximately every 12 h from open.er-api.com. Built-in
+  rates are available before the first refresh. The last saved table works offline.
+- **Folders.** Tap All notes to create a folder. Long-press a note to move it.
+- **Formatting.** While typing, tap Aa for headings, emphasis, code, quotes and lists. Use `==highlight==` and `++underline++` for additional styles. Tap a checkbox to mark it complete.
+- **Attachments.** Add photos, drawings and voice recordings below the text. Recordings stay on this device. Pause and resume while recording or skip 15 seconds during playback.
+- **Titles.** A note uses its first line until you give it a title. Use More → Rename to change it.
+  Search matches custom titles and note text.
+- **Typography.** Geist Sans sets the interface, Geist Serif marks headings inside notes, and
+  Geist Mono aligns answers. Settings → Note font also offers Geist Pixel and stylistic variants.
+- **Adaptive results.** Long calculations get a separate answer line when needed. The extra
+  space is display-only. Copying with results and sharing use the same precision and exchange
+  rates as the editor.
+- **Glass controls.** Search stays beside the compose button at the bottom of the library.
+  Navigation and math controls float over content with [Haze](https://github.com/chrisbanes/haze)
+  on Android 12+ and a frosted tint on earlier versions.
+
+## Draw in a note
+
+Tap the drawing tool, or choose Handwriting from the paperclip menu. The selected tool rises
+above the others. Select the colour ring to change ink or tap + to adjust stroke width.
+The highlighter remembers its own colour. Use the ruler for straight lines. The checkmark
+saves a PNG without the paper guides. Closing a blank drawing adds no attachment.
+
+## Split a trip
+
+List everyone sharing the expenses, including people who did not pay. Use a heading for
+each day. Write the payer, a plus sign, the amount and the number sharing it. A line
+beginning with a dash describes the payment.
+
+```text
+People: William, Shaun, Asha, Kai, Lea, Dev
+# 17 December
+William + $20/6
+- Taxi ride
+Shaun + $170/6
+- Lunch
+# 18 December
+William + $50/6
+- Hotel
+```
+
+Tap **Shared expenses** to review payments or tap a person's initials to add a local photo.
+Here the total is $240 and each share is $40. William gets $30 back, Shaun gets $130 back
+and the other four each owe $40.
+
+[Website](https://nachikethreddyy.github.io/intelli-note/) · [Privacy policy](https://nachikethreddyy.github.io/intelli-note/privacy/)
 
 ## Project layout
 
@@ -57,7 +90,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Build
 
-Requires JDK 17+ and the Android SDK (platform 35).
+Requires JDK 17+ and the Android SDK (platform 36).
 
 ```bash
 ./gradlew :engine:test              # calculator tests

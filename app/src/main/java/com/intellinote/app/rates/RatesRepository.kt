@@ -1,8 +1,12 @@
 package com.intellinote.app.rates
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
+import com.intellinote.app.data.ExchangeRate
+import com.intellinote.app.data.ExchangeRateDao
 import com.intellinote.engine.currency.CurrencyCatalog
 import com.intellinote.engine.currency.RatesSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,81 +14,104 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
+internal const val RATE_INTERVAL_MS = 12 * 60 * 60 * 1000L
+
 data class RatesState(val updatedAtMillis: Long?, val refreshing: Boolean = false, val error: String? = null)
 
-/**
- * Keeps exchange rates fresh. Rates are cached on disk so currency conversion works offline;
- * if nothing was ever downloaded, the engine's bundled snapshot is used.
- */
+/** Serve built-in values immediately, then the last successful Room snapshot even when offline. */
 class RatesRepository(
     context: Context,
     private val scope: CoroutineScope,
+    private val dao: ExchangeRateDao,
+    private val download: () -> RatesSnapshot = ::downloadRates,
 ) {
-    private val cacheFile = File(context.filesDir, "rates.json")
-
     private val _state = MutableStateFlow(RatesState(updatedAtMillis = null))
     val state: StateFlow<RatesState> = _state.asStateFlow()
 
     private val _rates = MutableStateFlow(CurrencyCatalog.defaultRatesPerUsd)
-    /** Units of each currency per 1 USD. */
     val rates: StateFlow<Map<String, Double>> = _rates.asStateFlow()
 
-    init {
-        scope.launch(Dispatchers.IO) {
-            runCatching { cacheFile.takeIf { it.exists() }?.readText() }
-                .getOrNull()
-                ?.let { CurrencyCatalog.parseOpenErApi(it) }
-                ?.let(::apply)
+    private val refreshLock = Mutex()
+    private var lastCheck: Long? = null
+    private val initialLoad = scope.launch(Dispatchers.IO) {
+        try {
+            apply(dao.all())
+            // Retain the legacy cache until its values have been written to Room.
+            val file = File(context.filesDir, "rates.json")
+            if (lastCheck == null && file.isFile) {
+                val cached = runCatching { CurrencyCatalog.parseOpenErApi(file.readText()) }.getOrNull()
+                if (cached != null && save(cached, file.lastModified())) file.delete()
+            }
+        } catch (_: SQLiteException) {
+            _state.update { it.copy(error = "Couldn’t load saved rates. Using built-in values.") }
         }
     }
 
-    /** Refresh if the cached rates are older than [maxAgeMillis]. */
-    fun refreshIfStale(maxAgeMillis: Long = 12 * 60 * 60 * 1000L) {
-        val updated = _state.value.updatedAtMillis
-        if (updated == null || System.currentTimeMillis() - updated > maxAgeMillis) refresh()
+    fun refreshIfStale(maxAgeMillis: Long = RATE_INTERVAL_MS) {
+        scope.launch { updateIfNeeded(maxAgeMillis) }
     }
 
     fun refresh() {
-        if (_state.value.refreshing) return
-        _state.update { it.copy(refreshing = true, error = null) }
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { download() } }
-            result.onSuccess { (json, snapshot) ->
-                withContext(Dispatchers.IO) { runCatching { cacheFile.writeText(json) } }
-                apply(snapshot)
-                _state.update { it.copy(refreshing = false, error = null) }
-            }.onFailure {
-                _state.update { it.copy(refreshing = false, error = "Couldn't update rates. Check your connection.") }
-            }
-        }
+        scope.launch { updateIfNeeded(maxAgeMillis = 0) }
     }
 
-    private fun apply(snapshot: RatesSnapshot) {
-        _rates.value = CurrencyCatalog.defaultRatesPerUsd + snapshot.ratesPerUsd
-        _state.update { it.copy(updatedAtMillis = snapshot.updatedAtEpochSeconds * 1000) }
-    }
-
-    private fun download(): Pair<String, RatesSnapshot> {
-        val conn = URL(ENDPOINT).openConnection() as HttpURLConnection
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 10_000
-        conn.setRequestProperty("Accept", "application/json")
+    /** Both the foreground and JobScheduler wait for disk loading before checking cache age. */
+    internal suspend fun updateIfNeeded(maxAgeMillis: Long = RATE_INTERVAL_MS) {
+        initialLoad.join()
+        if (!refreshLock.tryLock()) return
         try {
-            if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-            val json = conn.inputStream.bufferedReader().use { it.readText() }
-            val snapshot = CurrencyCatalog.parseOpenErApi(json) ?: error("Bad response")
-            return json to snapshot
+            val age = lastCheck?.let { System.currentTimeMillis() - it }
+            if (age != null && age in 0 until maxAgeMillis) return
+            _state.update { it.copy(refreshing = true, error = null) }
+            val snapshot = withContext(Dispatchers.IO) { download() }
+            check(save(snapshot, System.currentTimeMillis()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _state.update { it.copy(error = "Couldn’t update rates. Using saved values.") }
         } finally {
-            conn.disconnect()
+            _state.update { it.copy(refreshing = false) }
+            refreshLock.unlock()
         }
     }
 
-    private companion object {
-        const val ENDPOINT = "https://open.er-api.com/v6/latest/USD"
+    private suspend fun save(snapshot: RatesSnapshot, fetchedAt: Long): Boolean {
+        if (snapshot.updatedAtEpochSeconds !in 1..Long.MAX_VALUE / 1_000) return false
+        val publishedAt = snapshot.updatedAtEpochSeconds * 1_000
+        if (publishedAt < (_state.value.updatedAtMillis ?: 0)) return false
+        val rows = snapshot.ratesPerUsd.mapNotNull { (code, rate) ->
+            if (code !in CurrencyCatalog.defaultRatesPerUsd || rate <= 0 || !rate.isFinite()) return@mapNotNull null
+            ExchangeRate(code, if (code == "USD") 1.0 else rate, publishedAt, fetchedAt)
+        }
+        if (rows.none { it.code != "USD" }) return false
+        dao.save(rows)
+        apply(rows)
+        return true
+    }
+
+    private fun apply(rows: List<ExchangeRate>) {
+        _rates.value = _rates.value + rows.associate { it.code to it.perUsd }
+        lastCheck = rows.mapNotNull { it.fetchedAt }.maxOrNull()
+        _state.update { it.copy(updatedAtMillis = rows.mapNotNull { row -> row.publishedAt }.maxOrNull()) }
+    }
+}
+
+private fun downloadRates(): RatesSnapshot {
+    val conn = URL("https://open.er-api.com/v6/latest/USD").openConnection() as HttpURLConnection
+    conn.connectTimeout = 10_000
+    conn.readTimeout = 10_000
+    conn.setRequestProperty("Accept", "application/json")
+    try {
+        if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+        val json = conn.inputStream.bufferedReader().use { it.readText() }
+        return CurrencyCatalog.parseOpenErApi(json) ?: error("Bad response")
+    } finally {
+        conn.disconnect()
     }
 }

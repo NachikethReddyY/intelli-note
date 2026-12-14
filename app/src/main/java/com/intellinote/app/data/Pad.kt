@@ -13,6 +13,7 @@ data class Pad(
     val updatedAt: Long,
     /** The note's own title; "" when the note has none and [title] comes from its body. */
     val name: String = "",
+    val folderId: Long? = null,
 ) {
     private val contentLines: List<String> by lazy {
         body.lineSequence().map { stripMarkers(it) }.filter { it.isNotEmpty() }.toList()
@@ -30,10 +31,10 @@ data class Pad(
 
     /** The next up-to-3 non-blank lines after the title line, each trimmed (leading '#'/'//' stripped), joined with "  ·  ", max 160 chars. */
     val preview: String by lazy {
-        contentLines.drop(1).take(PREVIEW_LINES).joinToString(SEPARATOR).take(PREVIEW_MAX).trimEnd()
+        contentLines.drop(if (name.isBlank() || contentLines.firstOrNull() == title) 1 else 0).take(PREVIEW_LINES).joinToString(SEPARATOR).take(PREVIEW_MAX).trimEnd()
     }
 
-    val isBlank: Boolean get() = body.isBlank()
+    val isBlank: Boolean get() = body.isBlank() && name.isBlank()
 
     private companion object {
         const val TITLE_MAX = 80

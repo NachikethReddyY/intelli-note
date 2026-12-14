@@ -68,7 +68,10 @@ fun IntelliNoteTheme(
         val accent = androidx.compose.ui.graphics.Color(
             ctx.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600),
         )
-        palette = palette.copy(tint = accent)
+        palette = palette.copy(
+            tint = accent,
+            yellow = androidx.compose.ui.graphics.Color(ctx.getColor(android.R.color.system_accent1_200)),
+        )
     }
 
     val view = LocalView.current

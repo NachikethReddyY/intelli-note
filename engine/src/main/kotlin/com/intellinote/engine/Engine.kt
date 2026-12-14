@@ -158,7 +158,7 @@ class Engine(
         for ((i, r) in evaluateLines(evaluable).withIndex()) {
             if (r.kind != LineKind.RESULT && r.kind != LineKind.ASSIGNMENT) continue
             val display = r.display ?: continue
-            if (computes(lines[i])) out[i] = display
+            if (lines[i].trimEnd().endsWith("=") || computes(lines[i])) out[i] = display
         }
         return out
     }
