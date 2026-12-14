@@ -42,12 +42,10 @@ private fun ios(size: Float, lineHeight: Float, weight: FontWeight, tracking: Fl
 
 /** Apple's Dynamic Type scale at the default (Large) size. */
 object IosType {
-    // Titles are set in Geist Serif, bold. Geist Serif ships a single weight, so the bold is
-    // synthesised by the platform (FontSynthesis.Weight) — at title sizes it holds up well.
-    val largeTitle = ios(36f, 43f, FontWeight.Bold, -0.6f, GeistSerif)
-    val title1 = ios(30f, 36f, FontWeight.Bold, -0.5f, GeistSerif)
-    val title2 = ios(24f, 30f, FontWeight.Bold, -0.3f, GeistSerif)
-    val title3 = ios(21f, 26f, FontWeight.Bold, -0.2f, GeistSerif)
+    val largeTitle = ios(36f, 43f, FontWeight.Bold, -1.2f, GeistSerif)
+    val title1 = ios(30f, 36f, FontWeight.Bold, -0.8f, GeistSerif)
+    val title2 = ios(24f, 30f, FontWeight.Bold, -0.6f)
+    val title3 = ios(20f, 26f, FontWeight.SemiBold, -0.4f)
     val headline = ios(17f, 22f, FontWeight.SemiBold, -0.25f)
     val body = ios(17f, 22f, FontWeight.Normal, -0.25f)
     val callout = ios(16f, 21f, FontWeight.Normal, -0.2f)
@@ -91,7 +89,7 @@ val AppTypography = Typography(
 )
 
 /** Note body: Notes-style body text with roomy, fixed line height so results align. */
-val EditorTextStyle = IosType.body.copy(lineHeight = 28.sp)
+val EditorTextStyle = IosType.body.copy(lineHeight = 32.sp)
 
 /** Results are code-like: Geist Mono on the editor's line metrics so they share its baseline. */
 val ResultTextStyle = EditorTextStyle.copy(fontFamily = GeistMono, fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp, fontFeatureSettings = "tnum")

@@ -11,6 +11,12 @@ class PadTest {
     private fun pad(body: String) = Pad(id = 1, body = body, pinned = false, createdAt = 0, updatedAt = 0)
 
     @Test
+    fun customTitleKeepsFirstBodyLineInPreview() {
+        assertEquals("Dinner  ·  Tip", pad("Dinner\nTip").copy(name = "Bill").preview)
+        assertEquals("Tip", pad("# Bill\nTip").copy(name = "Bill").preview)
+    }
+
+    @Test
     fun emptyBodyHasEmptyTitleAndPreview() {
         val p = pad("")
         assertEquals("", p.title)

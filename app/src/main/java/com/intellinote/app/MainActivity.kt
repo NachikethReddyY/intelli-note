@@ -159,6 +159,9 @@ class MainActivity : ComponentActivity() {
                     viewModel = vm,
                     autoFocus = isNew,
                     onBack = { nav.popBackStack() },
+                    onNewPad = { newId ->
+                        nav.navigate("pad/$newId?new=true") { popUpTo("home") }
+                    },
                     onOpenPad = { newId ->
                         nav.navigate("pad/$newId?new=false") { popUpTo("home") }
                     },

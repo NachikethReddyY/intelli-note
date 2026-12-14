@@ -6,6 +6,13 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
 import com.intellinote.app.IntelliNoteApp
 import com.intellinote.app.container
@@ -97,9 +104,38 @@ class ScreenshotTest {
             }
         }
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
-            .performScrollToNode(androidx.compose.ui.test.hasText("Check Automatically"))
+            .performScrollToNode(androidx.compose.ui.test.hasText("Check automatically"))
         rule.mainClock.advanceTimeBy(500)
         save("settings_updates")
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun formatted_note() {
+        val source = "# Shopping list\n- [x] Sketchbook\n- [ ] Pencils\n\n**Budget** for supplies\nPaper: 12 × 4 =\nInk: 5 × 3\nTotal: sum\n\n# Print schedule\n**Friday** · ==Collect the paper==\n**Saturday** · Test the first edition\n\n> Keep a proof for the studio."
+        val id = runBlocking { c.padRepository.createPad(source, "Studio essentials") }
+        val vm = EditorViewModel(id, c.padRepository, c.settingsRepository.settings, c.ratesRepository.rates, c.appScope)
+        rule.setContent {
+            IntelliNoteTheme(themeMode = ThemeMode.LIGHT) { EditorScreen(vm, autoFocus = false, onBack = {}, onOpenPad = {}) }
+        }
+        rule.waitUntil(5000) { vm.results.value.source == source }
+        rule.mainClock.advanceTimeBy(1000)
+        save("formatted_note")
+        rule.onNodeWithContentDescription("Pencils").performClick()
+        rule.waitUntil(5000) { "- [x] Pencils" in vm.state.value.text }
+        val index = source.indexOf('=') + 1
+        val input = rule.onAllNodes(hasSetTextAction())[1]
+        input.performClick()
+        input.performTextInputSelection(TextRange(index))
+        input.performTextInput("\n")
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(source.replace("[ ]", "[x]").replaceFirst("=\n", "=\n\n"), vm.state.value.text)
+        rule.onNodeWithContentDescription("Undo typing").performClick()
+        rule.waitUntil(5000) { vm.state.value.text == source.replace("[ ]", "[x]") }
+        input.performTextInputSelection(TextRange(source.indexOf("Ink:"), source.indexOf("Ink:") + 3))
+        rule.onNodeWithContentDescription("Format text").performClick()
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithContentDescription("Underline").performClick()
+        rule.waitUntil(5000) { "++Ink++" in vm.state.value.text }
     }
 
     @Test fun editor_light() = editor(ThemeMode.LIGHT, "editor_light")

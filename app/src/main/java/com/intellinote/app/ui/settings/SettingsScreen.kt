@@ -1,15 +1,12 @@
 package com.intellinote.app.ui.settings
 
 import android.os.Build
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,24 +18,20 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
-import androidx.compose.material.icons.rounded.CurrencyExchange
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -48,43 +41,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.intellinote.app.BuildConfig
 import com.intellinote.app.rates.RatesState
 import com.intellinote.app.settings.NoteFont
 import com.intellinote.app.settings.ThemeMode
 import com.intellinote.app.ui.common.relativeTime
+import androidx.compose.material3.Icon
 import com.intellinote.app.ui.components.Hairline
-import com.intellinote.app.ui.components.UpdateButton
-import com.intellinote.app.ui.components.updateStatusLine
-import com.intellinote.app.update.UpdateState
-import androidx.compose.material.icons.rounded.SystemUpdate
 import com.intellinote.app.ui.components.Ios
 import com.intellinote.app.ui.components.IosInsetGroup
 import com.intellinote.app.ui.components.IosLargeTitle
 import com.intellinote.app.ui.components.IosPressable
 import com.intellinote.app.ui.components.IosRow
-import com.intellinote.app.ui.components.IosSectionFooter
 import com.intellinote.app.ui.components.IosSectionHeader
 import com.intellinote.app.ui.components.IosSegmentedControl
-import com.intellinote.app.ui.components.IosSwitch
-import com.intellinote.app.ui.components.GlassCircleButton
 import com.intellinote.app.ui.components.ProvideGlass
 import com.intellinote.app.ui.components.ScrollEdgeFade
+import com.intellinote.app.ui.components.UpdateButton
 import com.intellinote.app.ui.components.glass
+import com.intellinote.app.ui.components.glassBlur
 import com.intellinote.app.ui.components.glassSource
+import com.intellinote.app.ui.components.updateStatusLine
 import com.intellinote.app.ui.theme.GeistMono
-import com.intellinote.app.ui.theme.IosType
 import com.intellinote.app.ui.theme.IntelliNoteTheme
+import com.intellinote.app.ui.theme.IosType
 import com.intellinote.app.ui.theme.NoteFonts
+import com.intellinote.app.update.UpdateState
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -92,9 +83,11 @@ private const val MIN_DECIMAL_PLACES = 0
 private const val MAX_DECIMAL_PLACES = 10
 
 private val TileShape = RoundedCornerShape(16.dp)
-private val StepperShape = RoundedCornerShape(8.dp)
+private val StepperShape = RoundedCornerShape(24.dp)
 
 private val SyntaxExamples = listOf(
+    "12 × 4 =" to "Inline result",
+    "William + $20/6" to "Split expense",
     "20% of 50" to "Percentages",
     "5 km in miles" to "Units",
     "\$30 in EUR" to "Currency",
@@ -119,6 +112,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     val colors = IntelliNoteTheme.colors
+    val urls = androidx.compose.ui.platform.LocalUriHandler.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val rates by viewModel.rates.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
@@ -140,7 +134,7 @@ fun SettingsScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = statusTop + 56.dp, bottom = navBottom + 32.dp),
+                    contentPadding = PaddingValues(top = statusTop + 58.dp, bottom = navBottom + 32.dp),
                 ) {
                     item { IosLargeTitle("Settings") }
 
@@ -154,10 +148,9 @@ fun SettingsScreen(
                             onDynamicColor = viewModel::setDynamicColor,
                         )
                     }
-                    item { IosSectionFooter("Follow the system light or dark appearance, or choose one.") }
 
                     // Note Font
-                    item { IosSectionHeader("Note Font") }
+                    item { IosSectionHeader("Note font") }
                     item {
                         NoteFontGroup(
                             font = settings.noteFont,
@@ -165,19 +158,13 @@ fun SettingsScreen(
                             onSelect = viewModel::setNoteFont,
                         )
                     }
-                    item { IosSectionFooter("Geist Sans, Serif, Mono and Pixel by Vercel — bundled, works offline.") }
-
-                    // Typography — how the four families share the work
-                    item { IosSectionHeader("Typography") }
-                    item { TypographySpecimen() }
-                    item { IosSectionFooter("Serif sets headings, Sans the interface, Mono every number and expression, Pixel the moments worth a second look.") }
 
                     // Calculations
                     item { IosSectionHeader("Calculations") }
                     item {
                         IosInsetGroup {
                             IosRow(
-                                title = "Decimal Places",
+                                title = "Decimal places",
                                 value = settings.decimalPlaces.toString(),
                                 trailing = {
                                     DecimalStepper(
@@ -197,16 +184,11 @@ fun SettingsScreen(
                                 },
                             )
                             IosRow(
-                                title = "Thousands Separator",
+                                title = "Thousands separator",
                                 subtitle = if (settings.thousandsSeparator) "1,234,567" else "1234567",
                                 showSeparator = false,
                                 onClick = { viewModel.setThousandsSeparator(!settings.thousandsSeparator) },
-                                trailing = {
-                                    IosSwitch(
-                                        checked = settings.thousandsSeparator,
-                                        onCheckedChange = viewModel::setThousandsSeparator,
-                                    )
-                                },
+                                checked = settings.thousandsSeparator,
                             )
                         }
                     }
@@ -216,20 +198,13 @@ fun SettingsScreen(
                     item {
                         IosInsetGroup {
                             IosRow(
-                                title = "Update Rates Automatically",
-                                icon = Icons.Rounded.CurrencyExchange,
-                                iconBackground = colors.green,
+                                title = "Automatic updates",
                                 onClick = { viewModel.setAutoUpdateRates(!settings.autoUpdateRates) },
-                                trailing = {
-                                    IosSwitch(
-                                        checked = settings.autoUpdateRates,
-                                        onCheckedChange = viewModel::setAutoUpdateRates,
-                                    )
-                                },
+                                checked = settings.autoUpdateRates,
                             )
                             IosRow(
-                                title = "Exchange Rates",
-                                value = ratesValue(rates.updatedAtMillis),
+                                title = "Exchange rates",
+                                subtitle = ratesValue(rates.updatedAtMillis),
                                 showSeparator = false,
                                 trailing = {
                                     RatesAction(
@@ -257,7 +232,7 @@ fun SettingsScreen(
                     }
 
                     // Software Update
-                    item { IosSectionHeader("Software Update") }
+                    item { IosSectionHeader("Software update") }
                     item {
                         UpdateGroup(
                             update = update,
@@ -285,6 +260,9 @@ fun SettingsScreen(
                                 title = "Version",
                                 trailing = { Text(BuildConfig.VERSION_NAME, style = com.intellinote.app.ui.theme.Typo.code, color = colors.secondaryLabel) },
                             )
+                            IosRow(title = "Privacy policy", showChevron = true, onClick = {
+                                urls.openUri("https://nachikethreddyy.github.io/intelli-note/privacy/")
+                            })
                             IosRow(title = "Inspired by", value = "Numi")
                             IosRow(title = "Fonts", value = "Geist · OFL 1.1", showSeparator = false)
                         }
@@ -293,20 +271,30 @@ fun SettingsScreen(
             }
 
             // Top edge: content dissolves under the floating controls.
-            ScrollEdgeFade(top = true, height = statusTop + 64.dp, color = colors.groupedBackground)
+            if (listState.canScrollBackward) {
+                Box(Modifier.fillMaxWidth().height(statusTop + 60.dp).glassBlur().background(colors.background.copy(alpha = .96f)))
+                ScrollEdgeFade(top = true, height = statusTop + 104.dp)
+            }
 
             // Floating glass controls: back chevron, and the inline title once the large title is gone.
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
                     .padding(top = statusTop)
+                    .height(60.dp)
                     .padding(horizontal = 16.dp),
             ) {
-                GlassCircleButton(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", onBack, modifier = Modifier.align(Alignment.CenterStart))
+                Row(
+                    Modifier.align(Alignment.CenterStart).height(48.dp).glass()
+                        .clickable(role = Role.Button, onClick = onBack).padding(start = 13.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBackIos, "Back", Modifier.size(18.dp), tint = colors.tint)
+                    Text("Notes", color = colors.tint, style = IosType.headline)
+                }
                 Text(
                     "Settings",
-                    style = IosType.headline,
+                    style = IosType.title3.copy(fontFamily = com.intellinote.app.ui.theme.GeistSerif),
                     color = colors.label,
                     maxLines = 1,
                     modifier = Modifier.align(Alignment.Center).alpha(titleAlpha),
@@ -339,13 +327,10 @@ private fun AppearanceGroup(
         if (showAccent) {
             Hairline(inset = Ios.Margin)
             IosRow(
-                title = "Use System Accent",
-                icon = Icons.Rounded.Palette,
+                title = "System accent",
                 showSeparator = false,
                 onClick = { onDynamicColor(!dynamicColor) },
-                trailing = {
-                    IosSwitch(checked = dynamicColor, onCheckedChange = onDynamicColor)
-                },
+                checked = dynamicColor,
             )
         }
     }
@@ -406,7 +391,7 @@ private fun NoteFontGroup(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Coffee 4.50 × 2",
+                text = "Coffee: 4.50 × 2",
                 style = IosType.body.copy(fontFamily = chosen.family),
                 color = colors.label,
                 modifier = Modifier.weight(1f),
@@ -431,13 +416,12 @@ private fun FontTile(
     val colors = IntelliNoteTheme.colors
     Column(
         modifier
-            .height(84.dp)
+            .heightIn(min = 86.dp)
             .clip(TileShape)
-            .background(colors.fill)
-            .border(2.dp, if (selected) colors.tint else Color.Transparent, TileShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+            .background(if (selected) colors.tint.copy(alpha = .08f) else colors.fill.copy(alpha = .07f))
+            .border(1.5.dp, if (selected) colors.tint else Color.Transparent, TileShape)
+            .selectable(
+                selected = selected,
                 role = Role.RadioButton,
                 onClick = onClick,
             )
@@ -450,7 +434,7 @@ private fun FontTile(
             style = IosType.title1.copy(fontFamily = family, fontWeight = FontWeight.Medium),
             color = colors.label,
         )
-        Text(text = label, style = IosType.caption1, color = colors.secondaryLabel)
+        Text(text = label, style = IosType.caption1, color = if (selected) colors.tint else colors.secondaryLabel)
     }
 }
 
@@ -463,7 +447,7 @@ private fun DecimalStepper(places: Int, onChange: (Int) -> Unit) {
     val colors = IntelliNoteTheme.colors
     Row(
         Modifier
-            .size(width = 94.dp, height = 32.dp)
+            .size(width = 100.dp, height = 48.dp)
             .clip(StepperShape)
             .background(colors.fill),
         verticalAlignment = Alignment.CenterVertically,
@@ -500,6 +484,7 @@ private fun StepperSegment(
     Box(
         modifier
             .fillMaxHeight()
+            .semantics { contentDescription = if (glyph == "+") "Increase decimal places" else "Decrease decimal places" }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -594,50 +579,6 @@ private fun SyntaxRow(code: String, description: String, showSeparator: Boolean)
 // endregion
 
 
-@Composable
-private fun TypographySpecimen() {
-    val c = IntelliNoteTheme.colors
-    IosInsetGroup {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
-            // A tiny composed note that uses all four together.
-            Text("PIXEL · DISPLAY", style = com.intellinote.app.ui.theme.Typo.eyebrow, color = c.tint)
-            Spacer(Modifier.height(6.dp))
-            Text("Trip budget", style = IosType.title2, color = c.label)
-            Spacer(Modifier.height(4.dp))
-            Text("Flights, stay and food for four days in Lisbon.", style = IosType.callout, color = c.secondaryLabel)
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("€420 + 4 × €95", style = com.intellinote.app.ui.theme.Typo.code, color = c.label, modifier = Modifier.weight(1f))
-                Text("= €800", style = com.intellinote.app.ui.theme.Typo.display, color = c.tint)
-            }
-        }
-        Hairline(Modifier.padding(start = 16.dp))
-        SpecimenRow("Serif", "Headings", "Aa", IosType.title2)
-        SpecimenRow("Sans", "Interface", "Aa", IosType.title3.copy(fontFamily = com.intellinote.app.ui.theme.GeistSans, fontWeight = FontWeight.Medium))
-        SpecimenRow("Mono", "Numbers & code", "0x1F", com.intellinote.app.ui.theme.Typo.code.copy(fontSize = 20.sp))
-        SpecimenRow("Pixel", "Display", "= 42", com.intellinote.app.ui.theme.Typo.display, showSeparator = false)
-    }
-}
-
-@Composable
-private fun SpecimenRow(family: String, role: String, sample: String, style: androidx.compose.ui.text.TextStyle, showSeparator: Boolean = true) {
-    val c = IntelliNoteTheme.colors
-    Column {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Geist $family", style = IosType.body, color = c.label)
-                Text(role, style = IosType.footnote, color = c.secondaryLabel)
-            }
-            Text(sample, style = style, color = c.label)
-        }
-        if (showSeparator) Hairline(Modifier.padding(start = 16.dp))
-    }
-}
-
-
 // region Software Update
 
 @Composable
@@ -652,16 +593,14 @@ private fun UpdateGroup(
     val colors = IntelliNoteTheme.colors
     IosInsetGroup {
         IosRow(
-            title = "Check Automatically",
-            icon = Icons.Rounded.SystemUpdate,
-            iconBackground = colors.gray,
+            title = "Check automatically",
             onClick = { onAutoCheck(!autoCheck) },
-            trailing = { IosSwitch(checked = autoCheck, onCheckedChange = onAutoCheck) },
+            checked = autoCheck,
         )
         val available = update.available
         if (available != null) {
             IosRow(
-                title = "IntelliNote ${available.version}",
+                title = "Inteli Note ${available.version}",
                 subtitle = updateStatusLine(update).takeIf { update.progress != null || update.downloaded != null }
                     ?: "Installed: $installedVersion",
                 showSeparator = false,
@@ -669,10 +608,10 @@ private fun UpdateGroup(
             )
         } else {
             IosRow(
-                title = "Installed Version",
+                title = "Installed version",
                 subtitle = when {
                     update.checking -> "Checking for updates…"
-                    update.upToDate -> "IntelliNote is up to date"
+                    update.upToDate -> "Inteli Note is up to date"
                     else -> update.lastCheckedMillis?.let { "Last checked ${relativeTime(it).let { r -> if (r == "Just now" || r == "Yesterday") r.lowercase() else r }}" }
                 },
                 showSeparator = false,

@@ -73,6 +73,6 @@ jobs:
             gh release upload "$TAG" "$apk" --clobber
           else
             # Every release is a pre-release while the app is in beta.
-            gh release create "$TAG" "$apk" --title "Intelli Note $VERSION" \
+            gh release create "$TAG" "$apk" --title "Inteli Note $VERSION" \
               --generate-notes --target "$GITHUB_SHA" --prerelease
           fi

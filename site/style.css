@@ -1,0 +1,155 @@
+@font-face {
+  font-family: Geist;
+  src: url(fonts/geist_sans_regular.ttf);
+  font-display: swap;
+}
+@font-face {
+  font-family: Geist;
+  font-weight: 600;
+  src: url(fonts/geist_sans_semibold.ttf);
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Serif";
+  src: url(fonts/geist_serif_regular.ttf);
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url(fonts/geist_mono_medium.ttf);
+  font-display: swap;
+}
+:root {
+  --ink: #28251f;
+  --muted: #625e54;
+  --rule: #dfdacf;
+  --gold: #f7c34a;
+  --serif: "Geist Serif", Georgia, serif;
+  --mono: "Geist Mono", monospace;
+  color: var(--ink);
+  background: #ffffff;
+  font: 100%/1.55 Geist, sans-serif;
+}
+* { box-sizing: border-box }
+body { margin: auto; width: min(1120px, 90%) }
+h1,h2,p,dl,dd { margin: 0 }
+h1,h2 { font-family: var(--serif); font-weight: 400; line-height: 1.1; letter-spacing: -.04em }
+a { color: inherit; text-underline-offset: .23em; text-decoration-color: #b19552 }
+a:hover { color: #795100; text-decoration: underline }
+:focus-visible { outline: 3px solid #966000; outline-offset: 4px }
+::selection { color: var(--ink); background: #ffe29c }
+header,footer,nav,.split,.stepper,dl div { display: flex; align-items: center; justify-content: space-between }
+header,footer { padding: 1.55rem 0; gap: 1rem; font-size: .94rem }
+header { border-bottom: 1px solid var(--rule); flex-wrap: wrap }
+header a,footer a { display: inline-flex; align-items: center; min-height: 44px }
+nav,footer { gap: clamp(.8rem, 3vw, 2rem) }
+header a,footer a,.download { text-decoration: none }
+.brand { font: 600 1.7rem/1.2 var(--serif); letter-spacing: -.045em; white-space: nowrap }
+.brand::after { content: "."; color: #b47b00 }
+.hero,.features { display: grid; gap: 5% }
+.hero { grid-template-columns: 1fr 46%; align-items: center; padding: clamp(4rem, 8vw, 7rem) 0 }
+.eyebrow {
+  font: .78rem var(--mono);
+  letter-spacing: .11em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  margin-bottom: 1.45rem;
+}
+.eyebrow::before { content: ""; width: 1.8rem; height: 3px; background: #d59c18 }
+h1 { font-size: clamp(3.85rem, 7.3vw, 6.55rem); line-height: 1; letter-spacing: -.061em }
+h1 span { background: linear-gradient(transparent 75%, #ffdf8a 75% 92%, transparent 92%) }
+.lead,.features p,.hint,footer,.policy p { color: var(--muted) }
+.lead { margin: 1.6rem 0 2rem; max-width: 25em; font-size: clamp(1.08rem, 1.65vw, 1.28rem) }
+svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+.download {
+  display: inline-flex;
+  align-items: center;
+  gap: .72rem;
+  padding: 1rem 1.55rem;
+  background: var(--ink);
+  border-radius: 2rem;
+  color: white;
+  font-weight: 600;
+  box-shadow: 0 5px 12px #46331917;
+}
+.download svg { color: var(--gold) }
+.download:hover { background: #463d2c; color: white; text-decoration: none }
+.hint { margin: .7rem 0 0 .7rem; font-size: .83rem }
+.note {
+  position: relative;
+  background: #fffef9;
+  padding: 2rem clamp(1.45rem, 3.2vw, 3rem);
+  border: 1px solid #e6dfcf;
+  border-radius: 2rem;
+  box-shadow: 0 24px 60px -20px #6e501e36, 0 3px 8px #6e501e0a;
+}
+.note::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #f8d574;
+  transform: rotate(4deg);
+  z-index: -1;
+}
+.sketch { display: block; width: 100%; margin: 0 auto 1.4rem }
+.note h2 { font-size: clamp(1.85rem, 3vw, 2.4rem) }
+dl { margin: 1rem 0 1.5rem }
+dl div { border-bottom: 1px solid #ebe6dd; padding: .65rem 0 }
+dd,output { font: 1em var(--mono) }
+dl div:last-child { font-weight: 600 }
+.split { gap: .5rem; flex-wrap: wrap }
+.stepper { background: #f4f1e8; border-radius: 2rem; font-size: .92rem }
+.stepper span { text-align: center; min-width: 4.6rem }
+button {
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  font: 1.4rem Geist, sans-serif;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+button:hover:enabled { background: #eae4d4 }
+button:disabled { opacity: .4; cursor: default }
+output { background: #ffeaaf; padding: .3rem .4rem; border-radius: .4rem }
+.features { border-top: 1px solid var(--rule); grid-template-columns: repeat(3, 1fr); padding: 3.6rem 0 4.5rem }
+.features svg { color: #916206; width: 1.8rem; height: 1.8rem }
+.features h2 { font-size: 1.85rem; margin: 1rem 0 .65rem }
+footer { flex-wrap: wrap; border-top: 1px solid var(--rule); font-size: .86rem }
+footer span { margin-right: auto }
+.policy { max-width: 42rem; margin: clamp(3.25rem, 8vw, 6rem) auto; font-size: 1.1rem }
+.policy h1 { font-size: clamp(2.8rem, 8vw, 5rem) }
+.policy h2 { font-size: 2rem; margin-top: 2.3rem }
+.policy p { margin-top: .85rem; line-height: 1.7 }
+.policy .summary { color: var(--ink); font-size: 1.25rem; margin-top: 1.65rem }
+@media (max-width: 54rem) {
+  .hero,.features { grid-template-columns: 1fr; gap: 2.4rem; margin: auto; max-width: 31rem; padding: 3rem 0 }
+  h1 { font-size: clamp(3rem, 13vw, 5.8rem) }
+  .note { padding: 1.25rem }
+  .note::before { transform: rotate(2.5deg) }
+  .features h2 { margin-top: .5rem }
+}
+@media (max-width: 25rem) {
+  header,footer { font-size: .8rem }
+  .brand { font-size: 1.35rem }
+  .split { flex-direction: column }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #f7f6f4; --muted: #c2c0bb; --rule: #30302e; background: #000; color-scheme: dark }
+  .note { background: #161616; border-color: var(--rule) }
+  .sketch path[fill] { fill: #161616 }
+  .download { background: var(--gold); color: #171717 }
+  .download svg { color: currentColor }
+  .stepper { background: #292929 }
+  .download:hover, button:hover:enabled { background: #454545 }
+  h1 span { background: linear-gradient(transparent 78%, #906719 78% 92%, transparent 92%) }
+  dl div { border-color: var(--rule) }
+  output, ::selection { color: #171717 }
+  :focus-visible { outline-color: #ffd772 }
+  dd, a:hover, .features svg { color: #ffd772 }
+}

@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -34,16 +34,41 @@ class HomeViewModel(private val repo: PadRepository) : ViewModel() {
     /** True once the first result set has arrived, so the UI can tell "loading" from "empty". */
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
-    /** Number of active (not trashed) pads, regardless of the current query. */
-    val totalCount: StateFlow<Int> = repo.observePads()
-        .map { it.size }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val folders = repo.folders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val selected = MutableStateFlow<Long?>(null)
+    val folder = selected.asStateFlow()
+
+    fun selectFolder(id: Long?) {
+        _query.value = ""
+        selected.value = id
+    }
+
+    fun saveFolder(id: Long?, name: String, moveId: Long? = null) {
+        viewModelScope.launch {
+            if (id == null) {
+                val created = repo.createFolder(name)
+                if (moveId != null) repo.move(moveId, created) else selectFolder(created)
+            } else repo.renameFolder(id, name)
+        }
+    }
+
+    fun deleteFolder(id: Long) {
+        viewModelScope.launch {
+            repo.deleteFolder(id)
+            if (selected.value == id) selectFolder(null)
+        }
+    }
+
+    fun move(id: Long, folderId: Long?) {
+        viewModelScope.launch { repo.move(id, folderId) }
+    }
 
     /** Pads matching the query. Blank query shows everything; otherwise debounced FTS search. */
     val pads: StateFlow<List<Pad>> = _query
         .debounce { if (it.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
         .distinctUntilChanged()
         .flatMapLatest { repo.search(it) }
+        .combine(selected) { notes, id -> if (id == null) notes else notes.filter { it.folderId == id } }
         .onEach { _loaded.value = true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -57,7 +82,7 @@ class HomeViewModel(private val repo: PadRepository) : ViewModel() {
         _query.value = q
     }
 
-    suspend fun createPad(): Long = repo.createPad()
+    suspend fun createPad(): Long = repo.createPad(folderId = selected.value)
 
     fun togglePin(pad: Pad) {
         viewModelScope.launch { repo.setPinned(pad.id, !pad.pinned) }

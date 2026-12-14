@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+  <title>Inteli Note – Notes that do the math</title>
+  <meta name="description" content="Write notes, calculate as you type, and split expenses with friends. Inteli Note is a local-first Android notebook with offline conversions.">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="example.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./">Inteli Note</a>
+    <nav aria-label="Main"><a href="privacy/">Privacy</a><a href="https://github.com/NachikethReddyY/intelli-note">GitHub ↗</a></nav>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <div class="intro">
+        <p class="eyebrow">For Android</p>
+        <h1 id="headline">Notes that<br>do the <span>math.</span></h1>
+        <p class="lead">Plan a weekend, split the bill, or convert currencies. Write it all in one note and see answers as you type.</p>
+        <a class="download" href="https://github.com/NachikethReddyY/intelli-note/releases">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          Get the Android APK
+        </a>
+        <p class="hint">Available on GitHub Releases</p>
+      </div>
+      <section class="note" aria-label="Example trip budget">
+        <svg class="sketch" viewBox="0 0 380 108" aria-hidden="true">
+          <circle cx="264" cy="47" r="36" fill="#f8c753" stroke="none"/>
+          <path d="M2 89Q40 83 78 56L117 24Q121 20 125 24L151 46L165 37L225 79L251 67L282 81L316 62L349 79L378 84" fill="#fffef9"/>
+          <path d="M94 43l18-5 8 5 6-9 16 5m-8 23 17-16m-38 32 45-22 29 10m13 23 25-10M42 80l35-10 56 14 48 5m-80 7h156m-92 7h42m83-13h51M40 32q8-3 13 5 2-9 13-10m127-9q6 0 9 5 3-7 10-7"/>
+          <path d="M35 95V55L22 82h25L35 55m27 42V69L51 90h22L62 69m264 26V43l-16 38h32l-16-38m25 54V65l-10 25h21l-11-25" fill="#fffef9"/>
+        </svg>
+        <h2>Cabin weekend</h2>
+        <dl>
+          <div><dt>Cabin · $180 × 2</dt><dd>$360</dd></div>
+          <div><dt>Groceries</dt><dd>$96</dd></div>
+          <div><dt>Gas</dt><dd>$48</dd></div>
+          <div><dt>Total</dt><dd>$504</dd></div>
+        </dl>
+        <div class="split">
+          <div class="stepper">
+            <button type="button" aria-label="Remove a person" hidden>−</button>
+            <span id="people">4 people</span>
+            <button type="button" aria-label="Add a person" hidden>+</button>
+          </div>
+          <output aria-live="polite">$126 each</output>
+        </div>
+      </section>
+    </section>
+    <section class="features" aria-label="Notebook features">
+      <div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h8m-4-4v8m7-4h7M4 14l6 6m0-6-6 6m10-5h7m-7 4h7"/></svg>
+        <h2>Math in context</h2>
+        <p>Write “20% of 85” or “5 km in miles” beside your plans. Even currency conversions work offline with saved rates.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2m0-17a4 4 0 0 1 0 8m2 2q4 1 4 7"/></svg>
+        <h2>Shared expenses</h2>
+        <p>Type “William + $20 / 6” to split a taxi fare six ways. Add payments as you go and see who owes what.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16V5q0-2 2-2h5l3 3h7q2 0 2 2v2M2 21q3-5 5-1t6-1m2 1 1-4 5-5 2 2-5 5z"/></svg>
+        <h2>More than text</h2>
+        <p>Sketch a route, add a photo, or record a voice memo. Keep checklists and organize your notes in folders on your device.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span>Inteli Note</span>
+    <a href="privacy/">Privacy policy</a>
+    <a href="fonts/geist-OFL.txt">Font license</a>
+  </footer>
+</body>
+</html>

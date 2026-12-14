@@ -1,5 +1,8 @@
 package com.intellinote.app.data
 
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -13,8 +16,15 @@ const val UNTITLED = "Untitled Note"
 
 class PadRepository(
     private val dao: PadDao,
+    private val mediaRoot: File? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+
+    fun folders() = dao.folders()
+    suspend fun createFolder(name: String) = dao.insertFolder(FolderEntity(name = name.trim()))
+    suspend fun renameFolder(id: Long, name: String) = dao.renameFolder(id, name.trim())
+    suspend fun deleteFolder(id: Long) = dao.deleteFolder(id)
+    suspend fun move(id: Long, folderId: Long?) = dao.move(id, folderId)
 
     fun observePads(): Flow<List<Pad>> =
         dao.observeActive().map { list -> list.map(PadEntity::toPad) }
@@ -23,7 +33,7 @@ class PadRepository(
     fun search(query: String): Flow<List<Pad>> {
         if (query.isBlank()) return observePads()
         val ftsQuery = buildFtsQuery(query) ?: return flowOf(emptyList())
-        return dao.search(ftsQuery).map { list -> list.map(PadEntity::toPad) }
+        return dao.search(ftsQuery, query.trim()).map { list -> list.map(PadEntity::toPad) }
     }
 
     fun observePad(id: Long): Flow<Pad?> =
@@ -31,27 +41,18 @@ class PadRepository(
 
     suspend fun getPad(id: Long): Pad? = dao.get(id)?.toPad()
 
-    suspend fun createPad(body: String = ""): Long {
+    suspend fun createPad(body: String = "", name: String = "", folderId: Long? = null): Long {
         val now = clock()
-        return dao.insert(PadEntity(body = body, name = nextUntitledName(), createdAt = now, updatedAt = now))
+        return dao.insert(PadEntity(body = body, folderId = folderId, name = name.trim().take(NAME_MAX), createdAt = now, updatedAt = now))
     }
 
     suspend fun updateBody(id: Long, body: String) {
         dao.updateBody(id, body, clock())
     }
 
-    /** Renames a note. A blank name goes back to the default, "Untitled Note". */
+    /** Renames a note. A blank name uses the first line. */
     suspend fun rename(id: Long, name: String) {
-        dao.updateName(id, name.trim().take(NAME_MAX).ifEmpty { UNTITLED }, clock())
-    }
-
-    /** "Untitled Note", then "Untitled Note 2", "… 3" …: one more than the highest number in use. */
-    suspend fun nextUntitledName(): String {
-        val used = dao.untitledNames().map { n ->
-            if (n == UNTITLED) 1 else n.removePrefix("$UNTITLED ").toIntOrNull() ?: 0
-        }
-        val next = (used.maxOrNull() ?: 0) + 1
-        return if (next == 1) UNTITLED else "$UNTITLED $next"
+        dao.updateName(id, name.trim().take(NAME_MAX), clock())
     }
 
     suspend fun setPinned(id: Long, pinned: Boolean) {
@@ -68,18 +69,32 @@ class PadRepository(
 
     suspend fun deletePermanently(id: Long) {
         dao.delete(id)
+        withContext(Dispatchers.IO) { mediaRoot?.resolve(id.toString())?.deleteRecursively() }
     }
 
     suspend fun duplicate(id: Long): Long? {
         val source = dao.get(id) ?: return null
         val now = clock()
-        return dao.insert(PadEntity(body = source.body, name = source.name, pinned = false, createdAt = now, updatedAt = now))
+        val copy = dao.insert(source.copy(id = 0, pinned = false, createdAt = now, updatedAt = now, deletedAt = null))
+        withContext(Dispatchers.IO) {
+            val original = mediaRoot?.resolve(id.toString())
+            if (original != null && original.isDirectory) {
+                original.copyRecursively(mediaRoot.resolve(copy.toString()), onError = { _, _ -> OnErrorAction.SKIP })
+            }
+        }
+        return copy
     }
 
     /** Deletes blank pads and pads trashed more than 30 days ago. */
     suspend fun cleanUp() {
-        dao.deleteBlank()
-        dao.purgeDeletedBefore(clock() - TRASH_RETENTION_DAYS * DAY_MILLIS)
+        dao.expiredIds(clock() - TRASH_RETENTION_DAYS * DAY_MILLIS).forEach { deletePermanently(it) }
+        dao.blankIds().forEach { id ->
+            if (!hasMedia(id)) deletePermanently(id)
+        }
+    }
+
+    suspend fun hasMedia(id: Long): Boolean = withContext(Dispatchers.IO) {
+        mediaRoot?.resolve(id.toString())?.walkTopDown()?.any { it.isFile && it.length() > 0 } == true
     }
 }
 

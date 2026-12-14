@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -38,6 +39,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -52,7 +56,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,11 +74,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -88,7 +94,7 @@ import com.intellinote.app.ui.theme.IosType
 
 object Ios {
     val Margin = 16.dp
-    val RowHeight = 44.dp
+    val RowHeight = 48.dp
     val NavBarHeight = 44.dp
     val CellRadius = 22.dp
     val Hairline = 0.5.dp
@@ -311,14 +317,14 @@ fun IosSearchField(
 // ---------------------------------------------------------------------------------------------
 // Inset grouped lists
 
-/** Section header above an inset group (footnote, uppercase, secondary label). */
+/** Section header above an inset group (sentence case). */
 @Composable
 fun IosSectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
-        style = IosType.footnote,
-        color = IntelliNoteTheme.colors.secondaryLabel,
-        modifier = modifier.padding(start = Ios.Margin * 2, end = Ios.Margin * 2, top = 24.dp, bottom = 7.dp),
+        text,
+        style = IosType.headline,
+        color = IntelliNoteTheme.colors.label,
+        modifier = modifier.semantics { heading() }.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 9.dp),
     )
 }
 
@@ -351,7 +357,8 @@ fun IosInsetGroup(modifier: Modifier = Modifier, content: @Composable ColumnScop
             .padding(horizontal = Ios.Margin)
             .fillMaxWidth()
             .clip(RoundedCornerShape(Ios.CellRadius))
-            .background(IntelliNoteTheme.colors.cell),
+            .background(IntelliNoteTheme.colors.cell)
+            .border(0.65.dp, IntelliNoteTheme.colors.label.copy(alpha = .075f), RoundedCornerShape(Ios.CellRadius)),
         content = content,
     )
 }
@@ -371,6 +378,7 @@ fun IosRow(
     titleColor: Color = IntelliNoteTheme.colors.label,
     showChevron: Boolean = false,
     showSeparator: Boolean = true,
+    checked: Boolean? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -381,7 +389,14 @@ fun IosRow(
         modifier
             .fillMaxWidth()
             .background(if (pressed && onClick != null) c.fill else Color.Transparent)
-            .then(if (onClick != null) Modifier.clickable(source, null, onClick = onClick) else Modifier),
+            .then(when {
+                onClick == null -> Modifier
+                checked != null -> Modifier.toggleable(
+                    value = checked, interactionSource = source, indication = null,
+                    role = androidx.compose.ui.semantics.Role.Switch, onValueChange = { onClick() },
+                )
+                else -> Modifier.clickable(source, null, onClick = onClick)
+            }),
     ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = Ios.RowHeight).padding(start = Ios.Margin, end = Ios.Margin, top = 11.dp, bottom = 11.dp),
@@ -391,7 +406,7 @@ fun IosRow(
                 Box(
                     Modifier.size(29.dp).clip(RoundedCornerShape(7.dp)).background(iconBackground),
                     contentAlignment = Alignment.Center,
-                ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                ) { Icon(icon, null, tint = c.background, modifier = Modifier.size(18.dp)) }
                 Spacer(Modifier.width(15.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -400,6 +415,10 @@ fun IosRow(
             }
             if (value != null) {
                 Text(value, style = IosType.body, color = c.secondaryLabel, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
+            if (checked != null) {
+                Spacer(Modifier.width(8.dp))
+                IosSwitch(checked)
             }
             if (trailing != null) {
                 Spacer(Modifier.width(8.dp)); trailing()
@@ -418,32 +437,27 @@ fun IosRow(
 // ---------------------------------------------------------------------------------------------
 // Controls
 
-/** UISwitch: 51×31, green track, white thumb. */
+/** UISwitch: 51×31, accent track, white thumb. */
 @Composable
-fun IosSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+private fun IosSwitch(checked: Boolean) {
     val c = IntelliNoteTheme.colors
-    val track by animateColorAsState(if (checked) c.green else c.fill.copy(alpha = if (c.dark) 0.32f else 0.16f).compositeOver(c.cell, c.dark), tween(200), label = "track")
+    val track by animateColorAsState(if (checked) c.yellow else c.gray, tween(200), label = "track")
     val offset by animateDpAsState(if (checked) 22.dp else 2.dp, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), label = "thumb")
     Box(
-        modifier
+        Modifier
             .size(width = 51.dp, height = 31.dp)
             .clip(CircleShape)
-            .background(track)
-            .alpha(if (enabled) 1f else 0.4f)
-            .clickable(remember { MutableInteractionSource() }, null, enabled = enabled) { onCheckedChange(!checked) },
+            .background(track),
     ) {
         Box(
             Modifier
-                .offset(x = offset, y = 2.dp)
+                .offset { androidx.compose.ui.unit.IntOffset(offset.roundToPx(), 2.dp.roundToPx()) }
                 .size(27.dp)
                 .shadow(3.dp, CircleShape)
                 .background(Color.White, CircleShape),
         )
     }
 }
-
-private fun Color.compositeOver(base: Color, dark: Boolean): Color =
-    if (dark) Color(0xFF39393D) else Color(0xFFE9E9EA)
 
 /** UISegmentedControl with a sliding thumb. */
 @Composable
@@ -454,38 +468,59 @@ fun IosSegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val c = IntelliNoteTheme.colors
-    BoxWithConstraints(
-        modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(c.fill)
-            .padding(2.dp),
-    ) {
-        val segment = maxWidth / options.size
-        val x by animateDpAsState(segment * selectedIndex, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium), label = "seg")
-        Box(
-            Modifier
-                .offset(x = x)
-                .width(segment)
-                .fillMaxHeight()
-                .shadow(3.dp, RoundedCornerShape(percent = 50))
-                .background(c.fillSelected, RoundedCornerShape(percent = 50)),
-        )
-        Row(Modifier.fillMaxSize()) {
-            options.forEachIndexed { i, label ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(remember { MutableInteractionSource() }, null) { onSelect(i) },
-                    contentAlignment = Alignment.Center,
-                ) {
+    val measurer = rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val selectedStyle = IosType.footnote.copy(fontWeight = FontWeight.SemiBold)
+    BoxWithConstraints(modifier.fillMaxWidth().selectableGroup()) {
+        val fits = options.all {
+            measurer.measure(it, selectedStyle, softWrap = false).size.width + with(density) { 8.dp.roundToPx() } <=
+                (constraints.maxWidth - with(density) { 4.dp.roundToPx() }) / options.size
+        }
+        if (!fits) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                options.forEachIndexed { i, label ->
+                    val selected = selectedIndex == i
                     Text(
-                        label,
-                        style = IosType.footnote.copy(fontWeight = if (i == selectedIndex) FontWeight.SemiBold else FontWeight.Medium),
-                        color = c.label,
+                        if (selected) "✓  $label" else label,
+                        style = IosType.callout,
+                        color = if (selected) c.tint else c.label,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) c.tint.copy(alpha = .1f) else Color.Transparent)
+                            .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(i) }
+                            .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 13.dp),
                     )
+                }
+            }
+            return@BoxWithConstraints
+        }
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(c.fill).padding(2.dp),
+        ) {
+            val segment = maxWidth / options.size
+            val x by animateDpAsState(segment * selectedIndex, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium), label = "seg")
+            Box(
+                Modifier
+                    .offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), 0) }
+                    .width(segment)
+                    .fillMaxHeight()
+                    .shadow(3.dp, RoundedCornerShape(percent = 50))
+                    .background(c.yellow, RoundedCornerShape(percent = 50)),
+            )
+            Row(Modifier.fillMaxSize()) {
+                options.forEachIndexed { i, label ->
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .selectable(selected = i == selectedIndex, role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(i) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            style = IosType.footnote.copy(fontWeight = if (i == selectedIndex) FontWeight.SemiBold else FontWeight.Medium),
+                            color = if (i == selectedIndex) Color.Black else c.label,
+                        )
+                    }
                 }
             }
         }
@@ -541,7 +576,7 @@ fun IosEmptyState(title: String, message: String, modifier: Modifier = Modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, tint = c.secondaryLabel, modifier = Modifier.size(52.dp).padding(bottom = 6.dp))
-        Text(title, style = com.intellinote.app.ui.theme.Typo.display, color = c.label, textAlign = TextAlign.Center)
+        Text(title, style = IosType.title2, color = c.label, textAlign = TextAlign.Center)
         Text(message, style = IosType.subheadline, color = c.secondaryLabel, textAlign = TextAlign.Center)
     }
 }
