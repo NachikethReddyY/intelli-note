@@ -87,6 +87,17 @@ To sign every build with the same key (so each beta installs over the last), add
 repository secrets: `KEYSTORE_BASE64` (`base64 -w0 release.jks`), `KEYSTORE_PASSWORD`,
 `KEY_ALIAS` and `KEY_PASSWORD`. Without them, each build gets a throwaway debug key.
 
+### Google Play
+
+[`.github/workflows/play.yml`](.github/workflows/play.yml) builds a signed AAB and uploads it to a
+Play track. Run it by hand from Actions → *Play upload* and pick the track. It refuses to run
+without the keystore secrets above. It also needs `PLAY_SERVICE_ACCOUNT_JSON`, the JSON key of a
+Google Cloud service account with release access to the app in Play Console. Play only accepts
+uploads whose version code is higher than every earlier one; the workflow uses `200000 + run number`, above the manual builds (100001 and 100100 are already used).
+
+One-time setup: the first AAB for a new app must be uploaded by hand in Play Console. Also create
+a `google-play` environment in the repo settings (optionally with required reviewers) to gate uploads.
+
 ## Credits
 
 - Behaviour inspired by Numi (closed source). The engine is an independent implementation.
