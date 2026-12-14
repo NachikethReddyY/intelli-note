@@ -231,25 +231,27 @@ fun SettingsScreen(
                         }
                     }
 
-                    // Software Update
-                    item { IosSectionHeader("Software update") }
-                    item {
-                        UpdateGroup(
-                            update = update,
-                            installedVersion = viewModel.installedVersion,
-                            autoCheck = settings.autoCheckUpdates,
-                            onAutoCheck = viewModel::setAutoCheckUpdates,
-                            onCheck = viewModel::checkForUpdates,
-                            onUpdate = viewModel::installUpdate,
-                        )
-                    }
-                    item {
-                        Text(
-                            text = update.error ?: "New versions come from the app's GitHub releases. Android asks you to confirm each update.",
-                            style = IosType.footnote,
-                            color = if (update.error != null) colors.red else colors.secondaryLabel,
-                            modifier = Modifier.padding(start = Ios.Margin * 2, end = Ios.Margin * 2, top = 7.dp),
-                        )
+                    if (BuildConfig.GITHUB_UPDATES) {
+                        // Software Update
+                        item { IosSectionHeader("Software update") }
+                        item {
+                            UpdateGroup(
+                                update = update,
+                                installedVersion = viewModel.installedVersion,
+                                autoCheck = settings.autoCheckUpdates,
+                                onAutoCheck = viewModel::setAutoCheckUpdates,
+                                onCheck = viewModel::checkForUpdates,
+                                onUpdate = viewModel::installUpdate,
+                            )
+                        }
+                        item {
+                            Text(
+                                text = update.error ?: "New versions come from the app's GitHub releases. Android asks you to confirm each update.",
+                                style = IosType.footnote,
+                                color = if (update.error != null) colors.red else colors.secondaryLabel,
+                                modifier = Modifier.padding(start = Ios.Margin * 2, end = Ios.Margin * 2, top = 7.dp),
+                            )
+                        }
                     }
 
                     // About

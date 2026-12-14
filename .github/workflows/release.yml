@@ -59,7 +59,7 @@ jobs:
           INTELLINOTE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           INTELLINOTE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew :engine:test :app:assembleRelease \
+          ./gradlew :engine:test :app:assembleRelease -PgithubUpdates=true \
             -PversionName="$VERSION" -PversionCode="${GITHUB_RUN_NUMBER}"
           cp app/build/outputs/apk/release/app-release.apk "IntelliNote-${TAG}.apk"
 

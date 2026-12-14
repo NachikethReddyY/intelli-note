@@ -23,7 +23,7 @@ on:
       version_name:
         description: Version name shown to users (for example 0.1.0)
         required: true
-        default: "0.1.0"
+        default: "0.1.15"
 
 # Uploads go out one at a time; a running upload is never cancelled part-way.
 concurrency:
@@ -43,11 +43,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Play requires a versionCode higher than every earlier upload. This workflow has its own
-      # run counter, so it uses a separate range (200000 + run number) that stays above the small
-      # numbers the GitHub Release workflow uses. Manual builds use 100xxx, so this stays above them.
+      # Seconds since 2025-01-01 UTC. Serialized builds get fresh codes even on full reruns.
+      # The offset keeps codes below Play's 2,100,000,000 limit until 2091.
       - name: Version code
-        run: echo "VERSION_CODE=$((200000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "VERSION_CODE=$(($(date -u +%s) - 1735689600))" >> "$GITHUB_ENV"
 
       # Without these secrets the bundle would be signed with the debug key, which Play rejects.
       - name: Signing key
@@ -69,11 +68,16 @@ jobs:
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
           ./gradlew :engine:test :app:bundleRelease \
-            -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
+            -PgithubUpdates=false -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
+          unzip -p app/build/outputs/bundle/release/app-release.aab base/manifest/AndroidManifest.xml > "$RUNNER_TEMP/play-manifest.pb"
+          if grep -aFq 'android.permission.REQUEST_INSTALL_PACKAGES' "$RUNNER_TEMP/play-manifest.pb"; then
+            echo "::error::Play bundle requests APK installation permission"
+            exit 1
+          fi
           cp app/build/outputs/bundle/release/app-release.aab "IntelliNote-play-${VERSION_CODE}.aab"
 
       - name: Upload bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: IntelliNote-play-${{ env.VERSION_CODE }}
           path: IntelliNote-play-*.aab
@@ -84,7 +88,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: google-play
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: bundle
 
@@ -94,5 +98,5 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.ynr.intellinote
           releaseFiles: bundle/**/*.aab
-          track: ${{ inputs.track }}
+          tracks: ${{ inputs.track }}
           status: completed
