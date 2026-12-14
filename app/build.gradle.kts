@@ -36,8 +36,16 @@ android {
         }
     }
 
+    // Only direct-distribution APKs may install updates outside Google Play.
+    val githubUpdates = providers.gradleProperty("githubUpdates").orNull == "true"
+    sourceSets.getByName("debug").manifest.srcFile("src/github/AndroidManifest.xml")
+    if (githubUpdates) {
+        sourceSets.getByName("release").manifest.srcFile("src/github/AndroidManifest.xml")
+    }
+
     buildTypes {
         release {
+            buildConfigField("boolean", "GITHUB_UPDATES", githubUpdates.toString())
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -45,6 +53,7 @@ android {
             signingConfig = if (release.storeFile != null) release else signingConfigs.getByName("debug")
         }
         debug {
+            buildConfigField("boolean", "GITHUB_UPDATES", "true")
             applicationIdSuffix = ".debug"
         }
     }

@@ -68,6 +68,7 @@ class UpdateRepository(context: Context, private val scope: CoroutineScope) {
     }
 
     fun check() {
+        if (!BuildConfig.GITHUB_UPDATES) return
         if (_state.value.checking || _state.value.progress != null) return
         _state.update { it.copy(checking = true, error = null) }
         job = scope.launch {
@@ -94,6 +95,7 @@ class UpdateRepository(context: Context, private val scope: CoroutineScope) {
 
     /** Download (if needed) and open the system installer. */
     fun update() {
+        if (!BuildConfig.GITHUB_UPDATES) return
         val release = _state.value.available ?: return
         if (_state.value.progress != null) return
         _state.value.downloaded?.takeIf { it.exists() }?.let { install(it); return }

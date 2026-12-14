@@ -84,8 +84,8 @@ and the other four each owe $40.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-- **In-app updates.** The app checks GitHub releases (at most every 6 hours, or on demand in
-  Settings → Software Update), shows an *Update Available* card, downloads the APK and hands it to
+- **In-app updates.** Google Play handles updates for Play builds. Direct GitHub APKs built with `-PgithubUpdates=true` check GitHub releases (at most every 6 hours, or on demand in
+  Settings → Software update), show an *Update Available* card, download the APK and hand it to
   Android's installer, which asks you to confirm.
 
 ## Build
@@ -126,7 +126,10 @@ repository secrets: `KEYSTORE_BASE64` (`base64 -w0 release.jks`), `KEYSTORE_PASS
 Play track. Run it by hand from Actions → *Play upload* and pick the track. It refuses to run
 without the keystore secrets above. It also needs `PLAY_SERVICE_ACCOUNT_JSON`, the JSON key of a
 Google Cloud service account with release access to the app in Play Console. Play only accepts
-uploads whose version code is higher than every earlier one; the workflow uses `200000 + run number`, above the manual builds (100001 and 100100 are already used).
+uploads whose version code is higher than every earlier one. The workflow uses seconds since 2025-01-01 UTC
+(`$(($(date -u +%s) - 1735689600))`). Use the same formula for manual Play builds and upload in
+build order. Start a fresh workflow run when the bundle needs a new code. Retrying only the
+publish job reuses the original bundle.
 
 One-time setup: the first AAB for a new app must be uploaded by hand in Play Console. Also create
 a `google-play` environment in the repo settings (optionally with required reviewers) to gate uploads.
