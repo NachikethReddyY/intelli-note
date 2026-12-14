@@ -10,7 +10,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.intellinote.app"
+        applicationId = "com.ynr.intellinote"
         minSdk = 26
         targetSdk = 35
         // CI passes these from the git tag (v0.1.0-beta.2 → 0.1.0-beta.2) and the run number.

@@ -70,7 +70,7 @@ cat <<'EOF'
 Useful commands:
   adb shell getprop ro.product.model
   adb install -r app/build/outputs/apk/debug/app-debug.apk
-  adb shell am start -n com.intellinote.app.debug/com.intellinote.app.MainActivity
+  adb shell am start -n com.ynr.intellinote.debug/com.intellinote.app.MainActivity
   adb exec-out screencap -p > "$OUT/screen.png" # screenshot (set OUT to a scratch dir)
   adb shell input tap X Y | adb shell input text 'abc' | adb shell input swipe X1 Y1 X2 Y2
   adb emu kill                                  # shut the emulator down

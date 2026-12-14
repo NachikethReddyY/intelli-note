@@ -89,10 +89,10 @@ jobs:
           path: bundle
 
       - name: Publish to Play
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.intellinote.app
+          packageName: com.ynr.intellinote
           releaseFiles: bundle/**/*.aab
           track: ${{ inputs.track }}
           status: completed
