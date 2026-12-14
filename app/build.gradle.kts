@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "com.intellinote.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.ynr.intellinote"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // CI passes these from the git tag (v0.1.0-beta.2 → 0.1.0-beta.2) and the run number.
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = providers.gradleProperty("versionName").orNull ?: "0.0-beta"
