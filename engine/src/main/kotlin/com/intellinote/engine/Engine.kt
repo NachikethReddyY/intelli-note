@@ -41,7 +41,7 @@ class Engine(
             }
             LineKind.RESULT, LineKind.ASSIGNMENT -> {
                 ctx.prev = r.value
-                r.value?.let { ctx.block += it }
+                if (!r.isSubtotal) r.value?.let { ctx.block += it }
             }
             else -> Unit
         }
@@ -395,11 +395,20 @@ class Engine(
             parser.expectEnd()
             ctx.variables[name] = v
             ctx.labels[name] = words.joinToString(" ") { it.text }
-            return LineResult(LineKind.ASSIGNMENT, display = formatter.format(v), value = v)
+            return LineResult(
+                LineKind.ASSIGNMENT, display = formatter.format(v), value = v,
+                isSubtotal = isSubtotalExpr(tokens.subList(eq + 1, tokens.size)),
+            )
         }
         val v = parser.parseLine()
         parser.expectEnd()
-        return LineResult(LineKind.RESULT, display = formatter.format(v), value = v)
+        return LineResult(LineKind.RESULT, display = formatter.format(v), value = v, isSubtotal = isSubtotalExpr(tokens))
+    }
+
+    /** True for an expression that is only a running total: `sum`, `total`, `grand total`, `avg`… */
+    private fun isSubtotalExpr(expr: List<Token>): Boolean {
+        val words = expr.map { (it as? Token.Word)?.lower ?: return false }
+        return words.isNotEmpty() && words.joinToString(" ") in SUBTOTAL_EXPRS
     }
 
     // ------------------------------------------------------------------------------------------
@@ -980,6 +989,7 @@ class Engine(
             setOf("hex", "binary", "octal", "sci", "scientific", "decimal", "percent", "grand")
 
         private val TOTAL_WORDS = setOf("sum", "total", "avg", "average", "mean")
+        private val SUBTOTAL_EXPRS = setOf("sum", "total", "avg", "average", "mean", "grand total")
         /** Words that make a line an operation even without an operator symbol. */
         private val COMPUTE_WORDS = setOf("in", "to", "as", "of", "plus", "minus", "times", "by", "mod", "prev", "sum", "total", "avg", "average", "mean", "grand")
 

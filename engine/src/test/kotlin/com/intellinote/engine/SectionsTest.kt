@@ -26,6 +26,22 @@ class SectionsTest {
         assertEquals("1,720.08", results.last().display)
     }
 
+    @Test fun subtotalLinesAreNotCountedTwice() {
+        val doc = """
+            ## Transport
+            Auto: 85 + 60
+            Total = sum
+
+            ## Other
+            Sweets = 80
+            Total: sum
+
+            # Payable
+            Grand Total = grand total
+        """.trimIndent()
+        assertEquals("225", engine.evaluate(doc).last().display)
+    }
+
     @Test fun multiWordVariableCanBeReferenced() {
         val results = engine.evaluate("Grand Total = 5\nGrand Total * 2")
         assertEquals(listOf("5", "10"), results.map { it.display })
