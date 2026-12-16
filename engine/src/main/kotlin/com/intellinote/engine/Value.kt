@@ -34,6 +34,8 @@ data class LineResult(
     val display: String? = null,
     val value: Value? = null,
     val error: String? = null,
+    /** A subtotal line ("Total = sum"): shown, but never added into its section's total again. */
+    val isSubtotal: Boolean = false,
 ) {
     val hasResult: Boolean get() = display != null
 
