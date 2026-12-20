@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
@@ -67,6 +68,32 @@ class ScreenshotTest {
         view.draw(android.graphics.Canvas(bmp))
         val dir = File("build/screenshots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun editorUpdatesGrandTotalWhenAnEarlierPriceChanges() {
+        val source = "# Lunch\nNoodles: 24\nTea: 6\ntotal\n\n# Dinner\nRice: 18\ntotal\ngrand total"
+        val id = runBlocking { c.padRepository.createPad(source, "Meals") }
+        val vm = EditorViewModel(id, c.padRepository, c.settingsRepository.settings, c.ratesRepository.rates, c.appScope)
+        rule.setContent {
+            IntelliNoteTheme { EditorScreen(vm, autoFocus = false, onBack = {}, onOpenPad = {}) }
+        }
+        rule.waitUntil(5000) { vm.results.value.source == source }
+        rule.waitForIdle()
+        rule.onNodeWithText("48").assertIsDisplayed()
+        save("grand_total")
+        val edited = source.replace("24", "25")
+        val input = rule.onNodeWithContentDescription("Note body")
+        val price = source.indexOf("24")
+        input.performClick()
+        input.performTextInputSelection(TextRange(price, price + 2))
+        input.performTextInput("25")
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(edited, vm.state.value.text)
+        rule.waitUntil(5000) { vm.results.value.source == edited }
+        rule.waitForIdle()
+        rule.onNodeWithText("49").assertIsDisplayed()
+        rule.onNodeWithText("48").assertDoesNotExist()
     }
 
     @Test fun home_light() = home(ThemeMode.LIGHT, "home_light")

@@ -21,8 +21,10 @@ time in Tokyo                    Sun 19:00 JST
 - **Natural language.** Supports `20% of 50`, `5% off 100`, `$30 in EUR`, `72 °F to °C`,
   `3 GB in MB`, `10 km / 2 h`, `today + 2 weeks`, `time in Tokyo`, `255 in hex`, `sqrt 16`,
   `5!` and `1.2 million`.
-- **Variables and totals.** `rent = 1450`, then `rent × 12`. `sum`, `avg` and `prev` work over the
-  block above.
+- **Variables and totals.** Try `rent = 1450`, then `rent × 12`. Use `prev` for the previous result.
+  A blank line or heading starts a fresh section for `total`, `sum` and `avg`. Type `grand total`
+  on its own line to add all sections so far, including the current one. For example, a lunch
+  of 30 and dinner of 18 give 48 even if you show a subtotal after each meal.
 - **Notes first.** `# Headings`, `// comments` and `Label: 12 + 3` are supported, and prose
   lines are left alone.
 - **Multiple pads.** Pin, duplicate, swipe to delete (with undo), and share text from any app

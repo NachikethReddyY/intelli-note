@@ -611,7 +611,7 @@ private fun lineStarts(text: String): List<Int> {
     return out
 }
 
-private val KEYS = listOf("+", "−", "×", "÷", "=", "%", "^", "(", ")", "$", "in", "sum", "prev", "#", "//")
+private val KEYS = listOf("+", "−", "×", "÷", "=", "%", "^", "(", ")", "$", "in", "sum", "grand total", "prev", "#", "//")
 
 /** Floating glass key bar: operators the soft keyboard buries. */
 @Composable

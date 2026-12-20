@@ -26,6 +26,39 @@ class SectionsTest {
         assertEquals("1,720.08", results.last().display)
     }
 
+    @Test fun grandTotalIncludesTheCurrentSectionWithoutAnExtraHeading() {
+        val note = "# Lunch\nNoodles: 24\nTea: 6\ngrand total\n# Dinner\nRice: 18\ntotal\nGrand Total ="
+        assertEquals(mapOf(3 to "30", 6 to "18", 7 to "48"), engine.sideResults(note))
+        assertEquals("48", engine.evaluate(note).last().display)
+        assertEquals("48", engine.answers(note)[7])
+        assertEquals("48", engine.suggest(note, note.length).single().text)
+        assertEquals("49", engine.sideResults(note.replace("24", "25"))[7])
+    }
+
+    @Test fun completionAndUnderscoreSpellingUseTheSameLiveTotal() {
+        val prefix = "Lunch = 12 + 18 =\n\nTea: 6\n"
+        val typing = prefix + "grand t"
+        assertEquals("36", engine.suggest(typing, typing.length).first { it.text == "grand total" }.preview)
+        assertEquals("36", engine.sideResults(prefix + "Grand_Total")[3])
+        assertEquals("36", engine.answers(prefix + "Grand Total = // trip")[3])
+    }
+
+    @Test fun repeatedSummaryLabelsStayLiveWithoutBecomingExpenses() {
+        val note = "12\nTotal = sum\nGrand Total = grand total\n# Next day\n18\nGrand Total = grand total\ngrand total / 3\ngrand total"
+        assertEquals(listOf("12", "12", "12", null, "18", "30", "10", "30"),
+            engine.evaluate(note).map { it.display })
+    }
+
+    @Test fun aDateInTheTripNoteIsNotAPurchase() {
+        val note = "20 December\nLunch: 30 CNY\n\n21 December\nTea: 6 CNY\n\ngrand total"
+        assertEquals("CN¥36.00", engine.sideResults(note)[6])
+    }
+
+    @Test fun aTipAddsToTheBillButAShareOfTheTotalDoesNot() {
+        val note = "Lunch: 30\nTip: 10% of total\nEach = (grand total) / 3\ngrand total"
+        assertEquals(listOf("30", "3", "11", "33"), engine.evaluate(note).map { it.display })
+    }
+
     @Test fun subtotalLinesAreNotCountedTwice() {
         val doc = """
             ## Transport
