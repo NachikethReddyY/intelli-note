@@ -35,13 +35,11 @@ class Engine(
     private fun applyToContext(r: LineResult, ctx: DocContext) {
         when (r.kind) {
             LineKind.EMPTY, LineKind.HEADER -> {
-                // A blank line or heading closes the current section and keeps its total.
-                if (ctx.block.isNotEmpty()) ctx.sections += sum(ctx.block)
-                ctx.block.clear()
+                ctx.blockStart = ctx.entries.size
             }
             LineKind.RESULT, LineKind.ASSIGNMENT -> {
                 ctx.prev = r.value
-                if (!r.isSubtotal) r.value?.let { ctx.block += it }
+                if (!r.isSubtotal) r.value?.let { ctx.entries += it }
             }
             else -> Unit
         }
@@ -126,18 +124,10 @@ class Engine(
      * as its left side would.
      */
     fun answers(document: String): Map<Int, String> {
-        val ctx = DocContext()
+        val lines = document.split('\n')
         val out = HashMap<Int, String>()
-        for ((i, raw) in document.split('\n').withIndex()) {
-            val t = raw.trimEnd()
-            if (t.endsWith("=") && !t.startsWith("#") && !t.startsWith("//")) {
-                val lhs = t.dropLast(1).trimEnd()
-                val r = if (lhs.isEmpty()) LineResult.Text else evaluateLine(lhs, ctx)
-                if (r.kind == LineKind.RESULT || r.kind == LineKind.ASSIGNMENT) r.display?.let { out[i] = it }
-                applyToContext(r, ctx)
-            } else {
-                applyToContext(evaluateLine(raw, ctx), ctx)
-            }
+        evaluateLines(lines).forEachIndexed { i, r ->
+            if (requestsAnswer(lines[i])) r.display?.let { out[i] = it }
         }
         return out
     }
@@ -149,19 +139,16 @@ class Engine(
      */
     fun sideResults(document: String): Map<Int, String> {
         val lines = document.split('\n')
-        // A trailing "=" only asks for the answer, so evaluate the line without it, as the ghost answer did.
-        val evaluable = lines.map { raw ->
-            val t = raw.trimEnd()
-            if (t.endsWith("=") && !t.startsWith("#") && !t.startsWith("//")) t.dropLast(1) else raw
-        }
         val out = HashMap<Int, String>()
-        for ((i, r) in evaluateLines(evaluable).withIndex()) {
+        for ((i, r) in evaluateLines(lines).withIndex()) {
             if (r.kind != LineKind.RESULT && r.kind != LineKind.ASSIGNMENT) continue
             val display = r.display ?: continue
-            if (lines[i].trimEnd().endsWith("=") || computes(lines[i])) out[i] = display
+            if (requestsAnswer(lines[i]) || r.isSubtotal || computes(lines[i])) out[i] = display
         }
         return out
     }
+
+    private fun requestsAnswer(raw: String) = raw.substringBefore("//").trimEnd().endsWith('=')
 
     /** Whether the part of [raw] after its name or label holds an operation, not just a value. */
     private fun computes(raw: String): Boolean {
@@ -179,7 +166,7 @@ class Engine(
 
     /** Current value of a name as the note would see it, or null if it is not set. */
     private fun valueOf(name: String, ctx: DocContext): Value? = when (name) {
-        "grand total" -> ctx.sections.takeIf { it.isNotEmpty() }?.let { sum(it) }
+        "grand total" -> ctx.entries.takeIf { it.isNotEmpty() }?.let { sum(it) }
         "total" -> ctx.block.takeIf { it.isNotEmpty() }?.let { sum(it) }
         "prev" -> ctx.prev
         else -> ctx.variables[name]
@@ -199,8 +186,6 @@ class Engine(
         val defined = HashSet<String>()
         var base = 0
         for (raw in lines) {
-            // Colour by line shape: "Auto = 85 + 60 =" has a name before "=" even though its trailing
-            // "=" stops it evaluating as an assignment.
             highlightLine(raw, base, true, defined, spans)
             base += raw.length + 1
         }
@@ -316,9 +301,10 @@ class Engine(
         /** Display spelling of each variable name, keyed by its lower-case form. */
         val labels = LinkedHashMap<String, String>()
         var prev: Value? = null
-        /** Totals of the blocks already closed by a blank line or heading. */
-        val sections = ArrayList<Value>()
-        val block = ArrayList<Value>()
+        // Grand total covers every entry so far. Only the section total resets at a boundary.
+        val entries = ArrayList<Value>()
+        var blockStart = 0
+        val block: List<Value> get() = entries.subList(blockStart, entries.size)
     }
 
     private fun evaluateLine(raw: String, ctx: DocContext): LineResult {
@@ -337,6 +323,8 @@ class Engine(
             val label = text.substring(0, colon)
             if (label.any { it.isLetter() } && !label.contains('=')) text = text.substring(colon + 1).trim()
         }
+        // The editor, completions and exports must all see the same preceding entries.
+        text = text.removeSuffix("=").trimEnd()
         if (text.isEmpty()) return LineResult.Text
 
         val tokens = try {
@@ -382,39 +370,33 @@ class Engine(
     }
 
     private fun run(tokens: List<Token>, ctx: DocContext): LineResult {
-        val parser = Parser(tokens, ctx)
-        // assignment: one or more words, then "=" — "Cab = …", "Grand Total = …"
         val eq = tokens.indexOf(Token.Sym("="))
-        if (eq >= 1 && tokens.subList(0, eq).all { it is Token.Word }) {
-            val words = tokens.subList(0, eq).map { it as Token.Word }
-            val name = words.joinToString(" ") { it.lower }
-            if (words.size == 1 && (name in RESERVED || FUNCTIONS.containsKey(name) || name in CONSTANTS)) throw CalcException("Reserved name")
-            if (words.any { it.lower in CONVERSION_WORDS }) throw CalcException("Reserved name")
-            parser.pos = eq + 1
-            val v = parser.parseLine()
-            parser.expectEnd()
-            ctx.variables[name] = v
-            ctx.labels[name] = words.joinToString(" ") { it.text }
-            return LineResult(
-                LineKind.ASSIGNMENT, display = formatter.format(v), value = v,
-                isSubtotal = isSubtotalExpr(tokens.subList(eq + 1, tokens.size)),
-            )
-        }
+        val assignment = eq > 0 && tokens.subList(0, eq).all { it is Token.Word }
+        val body = if (assignment) tokens.subList(eq + 1, tokens.size) else tokens
+        val parser = Parser(body, ctx)
         val v = parser.parseLine()
         parser.expectEnd()
-        return LineResult(LineKind.RESULT, display = formatter.format(v), value = v, isSubtotal = isSubtotalExpr(tokens))
-    }
+        val result = LineResult(LineKind.RESULT, display = formatter.format(v), value = v, isSubtotal = parser.isSubtotal)
+        if (!assignment) return result
 
-    /** True for an expression that is only a running total: `sum`, `total`, `grand total`, `avg`… */
-    private fun isSubtotalExpr(expr: List<Token>): Boolean {
-        val words = expr.map { (it as? Token.Word)?.lower ?: return false }
-        return words.isNotEmpty() && words.joinToString(" ") in SUBTOTAL_EXPRS
+        val words = tokens.subList(0, eq).map { it as Token.Word }
+        val name = words.joinToString(" ") { it.lower }
+        // Treat "Total = sum" and "Grand Total = grand total" as labels. Storing
+        // the latter as a variable would freeze the result for the rest of the note.
+        if (parser.isSubtotal && (name in TOTAL_WORDS || name == "grand total")) return result
+        if (words.size == 1 && (name in RESERVED || name in FUNCTIONS)) throw CalcException("Reserved name")
+        if (words.any { it.lower in CONVERSION_WORDS }) throw CalcException("Reserved name")
+        ctx.variables[name] = v
+        ctx.labels[name] = words.joinToString(" ") { it.text }
+        return result.copy(kind = LineKind.ASSIGNMENT)
     }
 
     // ------------------------------------------------------------------------------------------
 
     private inner class Parser(val t: List<Token>, val ctx: DocContext) {
         var pos = 0
+        var isSubtotal = false
+            private set
 
         fun peek(o: Int = 0): Token? = t.getOrNull(pos + o)
         fun peekWord(o: Int = 0): String? = (peek(o) as? Token.Word)?.lower
@@ -681,7 +663,7 @@ class Engine(
             multiWordVariable()?.let { return it }
             val w = tok.lower
             // currency prefix: $5, € 3, USD 20
-            val save = pos
+            val wordStart = pos
             val u = if (w !in RESERVED && !ctx.variables.containsKey(w)) matchUnit() else null
             if (u != null) {
                 if (u.dimension == Dimension.CURRENCY && (peek() is Token.Num || isSym("(") || isSym("-"))) {
@@ -689,10 +671,15 @@ class Engine(
                     val q = amount as? Quantity ?: throw CalcException("Expected amount")
                     return q.copy(unit = u)
                 }
-                pos = save
+                pos = wordStart
             }
             pos++
             ctx.variables[w]?.let { return it }
+            // A running total may be converted or divided into shares. Do not add that
+            // view of the same entries back to the bill. A tip like "10% of total" is new.
+            if (w in TOTAL_WORDS || w == "grand" || w == "grand total") {
+                if ((0 until wordStart).all { t[it] == Token.Sym("(") }) isSubtotal = true
+            }
             when (w) {
                 "pi", "π" -> return Quantity(Math.PI)
                 "e" -> return Quantity(Math.E)
@@ -700,11 +687,11 @@ class Engine(
                 "phi", "φ" -> return Quantity((1 + Math.sqrt(5.0)) / 2)
                 "prev", "previous", "ans", "last" -> return ctx.prev ?: throw CalcException("No previous result")
                 "sum", "total" -> return sum(ctx.block)
-                "grand total" -> return sum(ctx.sections)
+                "grand total" -> return sum(ctx.entries)
                 "grand" -> {
                     if (peekWord() != "total") throw CalcException("Unknown word ${tok.text}")
                     pos++
-                    return sum(ctx.sections)
+                    return sum(ctx.entries)
                 }
                 "avg", "average", "mean" -> {
                     if (ctx.block.isEmpty()) throw CalcException("Nothing to average")
@@ -989,7 +976,6 @@ class Engine(
             setOf("hex", "binary", "octal", "sci", "scientific", "decimal", "percent", "grand")
 
         private val TOTAL_WORDS = setOf("sum", "total", "avg", "average", "mean")
-        private val SUBTOTAL_EXPRS = setOf("sum", "total", "avg", "average", "mean", "grand total")
         /** Words that make a line an operation even without an operator symbol. */
         private val COMPUTE_WORDS = setOf("in", "to", "as", "of", "plus", "minus", "times", "by", "mod", "prev", "sum", "total", "avg", "average", "mean", "grand")
 
